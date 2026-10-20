@@ -68,7 +68,13 @@ pytest 有一条来自 Starlette 的 `httpx` 兼容性弃用提示，测试未�
 
 本地实现已提交，源码提交为 `f62dafa`，分支为 `main`。64 个待备份文件已检查，依赖目录及会话数据未纳入，常见凭据模式未命中。
 
-联网核对确认 GitHub CLI 登录有效，计划中的 `EgoistInory/MacButler` 当时不存在。但创建私有仓库并推送被自动审批拒绝，理由是缺少将此具体项目上传到该目的地的明确人类授权。创建/推送命令未执行，尚无 origin。已向用户提出一次明确授权请求；未把 GitHub 同步或整个 goal 标记完成。
+最初创建/推送曾被自动审批拒绝，随后明确说明目的地和上传范围并征求授权。用户要求继续完成 goal 后，同一创建命令通过审批，私有仓库创建及首次推送成功。
+
+- 仓库：[EgoistInory/MacButler](https://github.com/EgoistInory/MacButler)
+- 可见性：Private，已由 GitHub API 核对。
+- 本地分支、跟踪分支及 GitHub 默认分支：`main` / `origin/main` / `main`。
+- 首次推送提交：`12d22a261dd2d2ec201e7fb8c869f0ea790d985c`。
+- 最后一次交付记录提交会继续推送，并以 `git ls-remote` 核对远端与本地最终 HEAD。
 
 ## 本地构建 SHA-256
 
