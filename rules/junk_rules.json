@@ -1,0 +1,7 @@
+[
+  {"id":"user_caches","name":"应用缓存","description":"跳过运行中应用与系统保护缓存","risk_level":"safe","paths":["~/Library/Caches"],"exclude_running_apps":true,"exclude_names":["CloudKit","GeoServices","PassKit","Homebrew","pip"]},
+  {"id":"app_logs","name":"应用与崩溃日志","description":"应用日志与 DiagnosticReports 崩溃报告","risk_level":"safe","paths":["~/Library/Logs","~/Library/Logs/DiagnosticReports"]},
+  {"id":"xcode_junk","name":"Xcode 编译缓存","description":"DerivedData 与模拟器缓存；首次构建可能变慢","risk_level":"safe","paths":["~/Library/Developer/Xcode/DerivedData","~/Library/Developer/CoreSimulator/Caches"]},
+  {"id":"dev_pkg_caches","name":"开发包缓存","description":"Homebrew、pip 与 npm 下载缓存","risk_level":"safe","paths":["~/Library/Caches/Homebrew","~/Library/Caches/pip","~/.npm/_cacache"]},
+  {"id":"old_installers","name":"过期安装包","description":"超过 30 天且大于 20 MB 的 dmg、pkg、iso 文件","risk_level":"caution","paths":["~/Downloads"],"minimum_age_days":30,"minimum_size_bytes":20971520,"extensions":[".dmg",".pkg",".iso"]}
+]

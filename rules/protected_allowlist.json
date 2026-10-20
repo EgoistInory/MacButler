@@ -1,0 +1,6 @@
+{
+  "forbidden_prefixes": ["/System", "/bin", "/sbin", "/usr", "/etc", "/var/db", "/private/var/db", "/Library/Apple", "~/Documents", "~/Desktop", "~/Pictures", "~/Movies", "~/Music", "~/.ssh", "~/.gnupg", "~/.aws", "~/.kube"],
+  "protected_bundle_prefixes": ["com.apple.", "group.com.apple."],
+  "allowed_apple_cache_exceptions": ["~/Library/Developer/Xcode/DerivedData", "~/Library/Developer/Xcode/Archives", "~/Library/Developer/CoreSimulator/Caches"],
+  "protected_directory_names": ["CloudKit", "Keychains", "Safari", "Mail", "Messages", "Accounts"]
+}

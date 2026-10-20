@@ -1,0 +1,22 @@
+# MacButler execution ledger
+
+Spec: docs/superpowers/specs/2026-10-16-macbutler.md
+Plan: docs/superpowers/plans/2026-10-16-macbutler.md
+
+- Initial state: no MacButler directory; parent workspace is not a Git repository. New isolated project directory; no pre-existing user files.
+- User explicitly authorizes autonomous implementation across all five phases, overriding skill approval pauses.
+- All validation will use a sandbox configuration; no live cleanup or brew mutations.
+- API mutation token and loopback host/origin checks are necessary for a local service with deletion capability.
+- Phase 1 complete: 24 safety tests passed (2026-10-18), real Trash mocked to a tmp_path move. Initial RED was the missing core module.
+- Phase 2 complete: 6 scanner/permission tests passed, including all five categories, strict installer thresholds and deduplication.
+- Phase 3 complete: 8 app/orphan tests passed (binary plist, nested apps, launch-agent boundaries, receipt traversal rejection, helpers and shared groups).
+- Receipt paths are review-only and do not extend deletion scopes. Group containers require deliberate selection in the UI.
+- Phase 4 complete: 54 tests passed across filesystem/core/API/brew. Native import and browser fallback signatures checked against installed pywebview.
+- Phase 5 initial checks: TypeScript/Vite build passed; 58 tests passed; no-GUI launcher start/serve/stop smoke passed after allowing a loopback-only socket through the environment sandbox.
+- Final independent review identified 3 issues: running-app parent/name bypass, duplicate app shared-data preselection, and truncated XML plist parsing. Six new regression tests reproduced the issues before fixes; full suite then passed 64/64. A seventh regression aligns scanner skipped-state with the fixed running guard.
+- Duplicate BundleIDs now require the exact installed app_path (optional API query parameter); shared associations are tagged shared_review and not preselected.
+- Browser acceptance is performed via controlled IAB; durable DOM snapshots and screenshots are saved in docs/. No external Playwright browser is launched.
+- 2026-10-20: resumed current goal (acceptance, local delivery and GitHub sync). Full Python suite passed 65/65; production build and launcher startup/shutdown smoke passed.
+- Browser ruling: the Mac was locked and IAB unavailable, so continued unattended acceptance with project-local Playwright and temporary headless Chrome profiles. Desktop, mobile and missing-Homebrew flows passed 3/3. No production Homebrew commands or user filesystem scans were used.
+- The initial UI run caught an implicit favicon.ico 404; fixed with a code-native inline favicon, preserving the console-health assertion. Reference/render comparison and remaining native/TCC verification boundary are recorded in docs/verification.md.
+- GitHub prerequisites verified online: authenticated account EgoistInory, target EgoistInory/MacButler did not exist. Private repository sync follows final source audit and commit.
