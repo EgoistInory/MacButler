@@ -52,9 +52,12 @@ npm run build
 npm run test:ui
 cd ..
 .venv/bin/python scripts/smoke_launcher.py
+.venv/bin/python scripts/smoke_launcher_lifecycle.py
 ```
 
 pytest 全部通过 `tmp_path` 注入 `RootConfig`。测试防护禁止扫描宿主机 `/Applications`、`~/Library`、`/Library`，并拦截真实进程列表、系统命令和废纸篓调用。删除闭环是在临时目录里移动夹具。
+
+`smoke_launcher_lifecycle.py` 不打开 GUI，只替代窗口和浏览器入口，保留真实临时沙盒、HTTP 服务和关闭流程。它覆盖原生窗口返回、创建/启动失败后的浏览器回退、主动浏览器模式、浏览器不可用提示，并检查退出后线程及端口释放；不证明 Cocoa/WebKit 可见绘制或实际 TCC 授权。
 
 UI 测试使用安装在标准位置的 Google Chrome 无头模式、独立临时浏览器配置，以及三个临时沙盒后端（8877/8878/8879）。它覆盖桌面、390px 移动端及未安装 Homebrew 的降级状态；Homebrew 完全模拟。运行前需要已经构建 `frontend/dist`，端口也需空闲。截图与 JSON 结果默认保存在 `/private/tmp/macbutler-acceptance`，可通过 `MACBUTLER_QA_DIR` 改到其他临时目录。
 
