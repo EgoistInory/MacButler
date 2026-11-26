@@ -1,3 +1,5 @@
+export type DeleteMode = "trash" | "permanent";
+
 export interface SystemStatus {
   disk_total_bytes: number;
   disk_used_bytes: number;
@@ -7,6 +9,46 @@ export interface SystemStatus {
   has_full_disk_access: boolean;
   brew_available: boolean;
   brew_path: string | null;
+}
+export interface FdaGuide {
+  has_full_disk_access: boolean;
+  running_from_app_bundle: boolean;
+  host_app_name: string | null;
+  host_app_path: string | null;
+  macbutler_app_exists: boolean;
+  macbutler_app_path: string;
+  explanation: string;
+}
+export interface BuildAppResult {
+  ok: boolean;
+  app_path: string;
+  message: string;
+}
+export interface SpaceConsumer {
+  name: string;
+  path: string;
+  group: string;
+  size_bytes: number;
+  advice: "safe" | "caution" | "keep";
+  note: string;
+}
+export interface StorageSegment {
+  id: string;
+  label: string;
+  bytes: number;
+  tone: string;
+}
+export interface SystemInsights {
+  uptime_seconds: number;
+  trash_bytes: number;
+  var_folders_bytes: number;
+  apfs_snapshots: string[];
+  agent_total_bytes: number;
+  workspace_total_bytes: number;
+  library_total_bytes: number;
+  segments: StorageSegment[];
+  top_consumers: SpaceConsumer[];
+  recommendations: string[];
 }
 export interface JunkItem {
   path: string;
@@ -26,6 +68,34 @@ export interface JunkCategory {
 export interface JunkScan {
   total_junk_bytes: number;
   categories: JunkCategory[];
+}
+export interface DeepItem {
+  path: string;
+  name: string;
+  project_name: string;
+  size_bytes: number;
+  modified_ts: number;
+  risk_level: "safe" | "caution";
+  reason: string;
+  is_running_skipped: boolean;
+  is_protected_latest: boolean;
+  reconstruct_hint?: string;
+  is_stale?: boolean;
+  env_kind?: string;
+}
+export interface DeepCategory {
+  id: string;
+  name: string;
+  description: string;
+  risk_level: "safe" | "caution";
+  total_bytes: number;
+  safe_bytes: number;
+  items: DeepItem[];
+}
+export interface DeepScan {
+  total_deep_bytes: number;
+  safe_reclaimable_bytes: number;
+  categories: DeepCategory[];
 }
 export interface InstalledApp {
   name: string;
@@ -60,6 +130,7 @@ export interface OrphanScan {
 }
 export interface CleanupResult {
   dry_run: boolean;
+  delete_mode?: DeleteMode;
   total_freed_bytes: number;
   deleted_paths: { path: string; size_bytes: number; action: string }[];
   rejected_paths: { path: string; reason: string }[];
@@ -136,16 +207,25 @@ export function getSession(): Promise<Session> {
 }
 export const api = {
   status: () => request<SystemStatus>("/system/status"),
+  insights: () => request<SystemInsights>("/system/insights"),
+  fdaGuide: () => request<FdaGuide>("/system/fda-guide"),
   settings: () => request<{ ok: boolean }>("/system/open-fda-settings", {}),
+  buildApp: () => request<BuildAppResult>("/system/build-app", {}),
+  revealTarget: (target: "macbutler_app" | "host_app" | "trash") =>
+    request<{ ok: boolean }>("/system/reveal-target", { target }),
   junk: () => request<JunkScan>("/junk/scan"),
+  deep: () => request<DeepScan>("/deep/scan"),
   apps: () => request<{ apps: InstalledApp[] }>("/apps"),
   leftovers: (bundle: string, appPath?: string) =>
     request<AppLeftovers>(
       `/apps/${encodeURIComponent(bundle)}/leftovers${appPath ? `?app_path=${encodeURIComponent(appPath)}` : ""}`,
     ),
   orphans: () => request<OrphanScan>("/orphans"),
-  cleanup: (paths: string[], dry_run = true) =>
-    request<CleanupResult>("/cleanup/execute", { paths, dry_run }),
+  cleanup: (
+    paths: string[],
+    dry_run = true,
+    delete_mode: DeleteMode = "trash",
+  ) => request<CleanupResult>("/cleanup/execute", { paths, dry_run, delete_mode }),
   installed: () => request<BrewList>("/brew/installed"),
   search: (query: string) =>
     request<BrewList>(`/brew/search?q=${encodeURIComponent(query)}`),

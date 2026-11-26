@@ -25,7 +25,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      testMatch: "maintenance.spec.ts",
+      testMatch: ["maintenance.spec.ts", "deep-clean.spec.ts"],
       use: {
         baseURL: "http://127.0.0.1:8877",
         viewport: { width: 1536, height: 1024 },
@@ -33,7 +33,7 @@ export default defineConfig({
     },
     {
       name: "mobile",
-      testMatch: "maintenance.spec.ts",
+      testMatch: ["maintenance.spec.ts", "deep-clean.spec.ts"],
       use: {
         baseURL: "http://127.0.0.1:8878",
         viewport: { width: 390, height: 844 },

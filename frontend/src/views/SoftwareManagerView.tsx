@@ -11,6 +11,7 @@ import {
   useResource,
   ViewHeader,
 } from "../components/shared";
+
 export default function SoftwareManagerView({
   revision,
   onChanged,
@@ -28,6 +29,7 @@ export default function SoftwareManagerView({
     action: BrewAction;
     token: string;
   } | null>(null);
+
   async function search(event: React.FormEvent) {
     event.preventDefault();
     if (!query.trim() || searching) return;
@@ -44,6 +46,9 @@ export default function SoftwareManagerView({
   }
   const list = tab === "installed" ? data : results;
   const busy = tab === "installed" ? loading : searching;
+  const outdatedCount =
+    data?.casks.filter((item) => item.outdated).length || 0;
+
   return (
     <>
       <ViewHeader
@@ -59,6 +64,9 @@ export default function SoftwareManagerView({
           onClick={() => setTab("installed")}
         >
           已安装 <span>{data?.casks.length || 0}</span>
+          {outdatedCount > 0 && (
+            <em className="tab-badge">{outdatedCount} 可升级</em>
+          )}
         </button>
         <button
           role="tab"
@@ -80,7 +88,7 @@ export default function SoftwareManagerView({
       {tab === "search" && (
         <form className="brew-search" onSubmit={search}>
           <label className="search-input">
-            <Search size={18} />
+            <Search size={17} />
             <input
               aria-label="搜索 Cask 软件"
               placeholder="输入软件名称，例如 firefox"
@@ -118,7 +126,7 @@ export default function SoftwareManagerView({
             return (
               <div className="software-row" key={cask.token}>
                 <span className="app-icon">
-                  <Package size={25} />
+                  <Package size={22} />
                 </span>
                 <div className="app-info">
                   <strong>{cask.name}</strong>
@@ -139,11 +147,11 @@ export default function SoftwareManagerView({
                           setAction({ action: "upgrade", token: cask.token })
                         }
                       >
-                        <ArrowUpCircle size={16} />
+                        <ArrowUpCircle size={15} />
                         升级
                       </button>
                     ) : (
-                      <span className="muted small">已安装</span>
+                      <span className="pill safe">已安装</span>
                     )}
                     <button
                       className="icon-button danger-text"
@@ -152,7 +160,7 @@ export default function SoftwareManagerView({
                         setAction({ action: "uninstall", token: cask.token })
                       }
                     >
-                      <Trash2 size={18} />
+                      <Trash2 size={17} />
                     </button>
                   </div>
                 ) : (
@@ -162,7 +170,7 @@ export default function SoftwareManagerView({
                       setAction({ action: "install", token: cask.token })
                     }
                   >
-                    <Download size={16} />
+                    <Download size={15} />
                     安装
                   </button>
                 )}

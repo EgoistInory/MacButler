@@ -1,6 +1,47 @@
 {
-  "forbidden_prefixes": ["/System", "/bin", "/sbin", "/usr", "/etc", "/var/db", "/private/var/db", "/Library/Apple", "~/Documents", "~/Desktop", "~/Pictures", "~/Movies", "~/Music", "~/.ssh", "~/.gnupg", "~/.aws", "~/.kube"],
+  "forbidden_prefixes": [
+    "/System",
+    "/bin",
+    "/sbin",
+    "/usr",
+    "/etc",
+    "/var/db",
+    "/private/var/db",
+    "/Library/Apple",
+    "~/Documents",
+    "~/Desktop",
+    "~/Pictures",
+    "~/Movies",
+    "~/Music",
+    "~/.ssh",
+    "~/.gnupg",
+    "~/.aws",
+    "~/.kube"
+  ],
+  "protected_agent_paths": [
+    "~/.codex/sessions",
+    "~/.codex/sqlite",
+    "~/.codex/skills",
+    "~/.codex/plugins",
+    "~/.codex/packages",
+    "~/.gemini/config",
+    "~/.gemini/antigravity/conversations",
+    "~/.claude"
+  ],
   "protected_bundle_prefixes": ["com.apple.", "group.com.apple."],
-  "allowed_apple_cache_exceptions": ["~/Library/Developer/Xcode/DerivedData", "~/Library/Developer/Xcode/Archives", "~/Library/Developer/CoreSimulator/Caches"],
-  "protected_directory_names": ["CloudKit", "Keychains", "Safari", "Mail", "Messages", "Accounts"]
+  "allowed_apple_cache_exceptions": [
+    "~/Library/Developer/Xcode/DerivedData",
+    "~/Library/Developer/Xcode/Archives",
+    "~/Library/Developer/Xcode/iOS DeviceSupport",
+    "~/Library/Developer/CoreSimulator/Caches"
+  ],
+  "protected_directory_names": [
+    "CloudKit",
+    "Keychains",
+    "Safari",
+    "Mail",
+    "Messages",
+    "Accounts",
+    ".git"
+  ]
 }

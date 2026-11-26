@@ -4,6 +4,14 @@ import json
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
+WORKSPACE_ROOT_NAMES = ("Codex", "Projects", "Developer", "Github", "Workspace", "Code", "src")
+SAFE_PROJECT_ARTIFACTS = frozenset({
+    "dist", "build", "out", ".next", ".nuxt", ".turbo", ".parcel-cache",
+    "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage", ".vite",
+})
+CAUTION_PROJECT_ARTIFACTS = frozenset({"node_modules", ".venv", "venv", "target"})
+ALLOWED_PROJECT_ARTIFACTS = SAFE_PROJECT_ARTIFACTS | CAUTION_PROJECT_ARTIFACTS
+
 
 @dataclass(frozen=True)
 class RootConfig:
@@ -53,6 +61,10 @@ class RootConfig:
     def receipts(self):
         return self.root / "var/db/receipts"
 
+    @property
+    def workspace_roots(self) -> tuple[Path, ...]:
+        return tuple(self.home / name for name in WORKSPACE_ROOT_NAMES)
+
     def expand(self, value: str) -> Path:
         if value == "~":
             return self.home
@@ -67,8 +79,25 @@ class RootConfig:
 
     @property
     def cleanup_scopes(self):
-        names = ["Caches", "Logs", "Application Support", "Containers", "Group Containers", "Preferences",
-                 "Saved Application State", "HTTPStorages", "WebKit", "LaunchAgents",
-                 "Developer/Xcode/DerivedData", "Developer/Xcode/Archives", "Developer/CoreSimulator/Caches"]
+        names = [
+            "Caches", "Logs", "Application Support", "Containers", "Group Containers", "Preferences",
+            "Saved Application State", "HTTPStorages", "WebKit", "LaunchAgents",
+            "Developer/Xcode/DerivedData", "Developer/Xcode/Archives",
+            "Developer/Xcode/iOS DeviceSupport", "Developer/CoreSimulator/Caches",
+        ]
         return tuple(self.library / name for name in names) + (
-            self.home / ".npm/_cacache", self.home / "Downloads", self.system_library / "LaunchAgents")
+            self.home / ".npm/_cacache",
+            self.home / ".pnpm-store",
+            self.home / ".yarn/cache",
+            self.home / ".cache",
+            self.home / ".codex/cache",
+            self.home / ".codex/worktrees",
+            self.home / ".codex/generated_images",
+            self.home / ".codex/shell_snapshots",
+            self.home / ".codex/computer-use",
+            self.home / ".local/share/virtualenvs",
+            self.home / ".gradle/caches",
+            self.home / ".cargo/registry/cache",
+            self.home / "Downloads",
+            self.system_library / "LaunchAgents",
+        )

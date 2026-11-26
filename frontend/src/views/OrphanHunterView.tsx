@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FolderSearch } from "lucide-react";
+import { FolderSearch, Search } from "lucide-react";
 import { api } from "../api/client";
 import {
   bytes,
@@ -12,6 +12,19 @@ import {
   useResource,
   ViewHeader,
 } from "../components/shared";
+
+const kindLabels: Record<string, string> = {
+  cache: "缓存",
+  support: "应用资料",
+  preferences: "偏好设置",
+  container: "沙盒容器",
+  group_review: "共享容器",
+  saved_state: "窗口状态",
+  launch_agent: "启动代理",
+  http_storage: "网络存储",
+  webkit: "网页数据",
+};
+
 export default function OrphanHunterView({
   revision,
   onCleanup,
@@ -21,6 +34,7 @@ export default function OrphanHunterView({
 }) {
   const { data, loading, error, reload } = useResource(api.orphans, revision);
   const [selected, setSelected] = useState(new Set<string>());
+  const [query, setQuery] = useState("");
   useEffect(() => setSelected(new Set()), [data]);
   function toggle(paths: string[], checked: boolean) {
     setSelected((previous) => {
@@ -29,6 +43,21 @@ export default function OrphanHunterView({
       return next;
     });
   }
+  const needle = query.trim().toLowerCase();
+  const orphans =
+    data?.orphans.filter((orphan) =>
+      !needle
+        ? true
+        : `${orphan.identifier} ${orphan.inferred_app_name}`
+            .toLowerCase()
+            .includes(needle),
+    ) || [];
+  const selectedBytes =
+    data?.orphans
+      .flatMap((o) => o.paths)
+      .filter((p) => selected.has(p.path))
+      .reduce((sum, p) => sum + p.size_bytes, 0) || 0;
+
   return (
     <>
       <ViewHeader
@@ -51,13 +80,28 @@ export default function OrphanHunterView({
               value={data.total_orphan_bytes}
               label="疑似残留体积"
               count={selected.size}
+              selectedBytes={selectedBytes}
               onPreview={() => onCleanup([...selected])}
             />
-            {!data.orphans.length ? (
+            {data.orphans.length > 0 && (
+              <div className="list-toolbar">
+                <label className="search-input">
+                  <Search size={17} />
+                  <input
+                    aria-label="筛选疑似残留"
+                    placeholder="按 BundleID 或推断名称过滤…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <span className="muted">{orphans.length} 组残留</span>
+              </div>
+            )}
+            {!orphans.length ? (
               <Empty text="没有找到疑似残留" />
             ) : (
               <div className="data-list">
-                {data.orphans.map((orphan) => (
+                {orphans.map((orphan) => (
                   <section className="orphan-group" key={orphan.identifier}>
                     <div className="orphan-title">
                       <input
@@ -73,7 +117,7 @@ export default function OrphanHunterView({
                           )
                         }
                       />
-                      <FolderSearch size={24} />
+                      <FolderSearch size={22} />
                       <div>
                         <h3>{orphan.inferred_app_name}</h3>
                         <code>{orphan.identifier}</code>
@@ -92,6 +136,9 @@ export default function OrphanHunterView({
                             toggle([file.path], e.target.checked)
                           }
                         />
+                        <span className="pill neutral">
+                          {kindLabels[file.kind] || file.kind}
+                        </span>
                         <code className="file-info" title={file.path}>
                           {shortPath(file.path)}
                         </code>

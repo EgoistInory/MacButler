@@ -1,6 +1,7 @@
 from collections import defaultdict
 
 from backend.config import RootConfig
+from backend.core import processes
 from backend.core.app_analyzer import ASSOCIATION_DIRS, AppAnalyzer, identifier_matches
 from backend.core.filesystem import BUNDLE_PATTERN, children, file_size, no_symlink_path
 from backend.core.safe_deleter import SafeDeleter
@@ -15,6 +16,11 @@ class OrphanHunter:
         installed = {app.bundle_id.casefold() for app in AppAnalyzer(self.config).list_apps()}
         grouped = defaultdict(list)
         deleter = SafeDeleter(self.config)
+        try:
+            running = processes.running_bundle_ids(self.config)
+            markers = processes.running_markers(self.config, running)
+        except PermissionError:
+            return OrphanScan(total_orphan_bytes=0, orphans=[])
         for directory, kind in ASSOCIATION_DIRS.items():
             for path in children(self.config, self.config.library / directory):
                 if not no_symlink_path(self.config, path):
@@ -27,7 +33,7 @@ class OrphanHunter:
                     continue
                 try:
                     # Uses the same path protection as deletion, including nested links.
-                    deleter.validate(str(path))
+                    deleter.validate(str(path), running=running, markers=markers)
                     grouped[identifier].append(AssociatedFile(path=str(path), kind=kind, size_bytes=file_size(path)))
                 except (OSError, ValueError, RuntimeError):
                     continue

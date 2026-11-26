@@ -14,12 +14,14 @@ from backend.main import create_app
 
 
 def parse_args(argv=None):
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    filtered = [item for item in raw_argv if not item.startswith("-psn_")]
     parser = argparse.ArgumentParser(description="MacButler — 本机安全清理工具")
     parser.add_argument("--browser", action="store_true", help="用系统浏览器打开")
     parser.add_argument("--no-open", action="store_true", help="只启动本地服务，不打开窗口")
     parser.add_argument("--port", type=int, default=8765, help="本地端口，0 表示自动选择")
     parser.add_argument("--sandbox-root", type=Path, help="仅扫描指定虚拟 macOS 根目录，用于开发")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(filtered)
     if not 0 <= args.port <= 65535:
         parser.error("port 必须在 0–65535 之间")
     return args

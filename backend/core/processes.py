@@ -1,10 +1,11 @@
 from pathlib import Path
 import re
+import sys
 
 import psutil
 
 from backend.config import RootConfig
-from backend.core.filesystem import children, no_symlink_path, read_app_info
+from backend.core.filesystem import children, no_symlink_path, read_app_info, within
 
 
 def running_bundle_ids(config: RootConfig) -> set[str]:
@@ -58,12 +59,76 @@ def running_markers(config: RootConfig, identifiers: set[str]) -> set[str]:
     return markers
 
 
+def _env_root_from_path(value: str, home: Path) -> Path | None:
+    if not value or not value.startswith("/"):
+        return None
+    try:
+        candidate = Path(value)
+        if not candidate.is_relative_to(home):
+            return None
+        for parent in (candidate, *candidate.parents):
+            if parent == home or not parent.is_relative_to(home):
+                break
+            if (parent / "pyvenv.cfg").is_file() or parent.name == "node_modules":
+                return parent.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return None
+
+
+def running_env_roots(config: RootConfig) -> set[Path]:
+    """Detect active Python virtual environments (pyvenv.cfg) and node_modules used by live processes."""
+    if config.is_sandbox:
+        return set()
+    active: set[Path] = set()
+    # Always protect our own active virtual environment if running inside one.
+    try:
+        own_prefix = Path(sys.prefix).resolve()
+        if (own_prefix / "pyvenv.cfg").is_file():
+            active.add(own_prefix)
+    except OSError:
+        pass
+    try:
+        for process in psutil.process_iter(["exe", "cmdline"]):
+            try:
+                info = process.info
+                candidates = [info.get("exe") or "", *(info.get("cmdline") or [])[:2]]
+                for value in candidates:
+                    env_root = _env_root_from_path(value, config.home)
+                    if env_root:
+                        active.add(env_root)
+            except (psutil.Error, OSError, ValueError):
+                continue
+    except psutil.Error:
+        return active
+    return active
+
+
+def path_matches_active_env(resolved: Path, active_envs: set[Path]) -> bool:
+    if not active_envs:
+        return False
+    for env_root in active_envs:
+        if within(resolved, env_root) or within(env_root, resolved):
+            return True
+    return False
+
+
+def name_matches_running(name: str, markers: set[str]) -> bool:
+    if not markers:
+        return False
+    normalized = name.casefold().removesuffix(".plist").removesuffix(".savedstate").removesuffix(".app")
+    if normalized in markers:
+        return True
+    for marker in markers:
+        if "." in marker and re.search(r"(?:^|[._-])" + re.escape(marker) + r"(?:$|[._-])", normalized):
+            return True
+    return False
+
+
 def path_matches_running(path: Path, markers: set[str]) -> bool:
+    if not markers:
+        return False
     for part in path.parts:
-        normalized = part.casefold().removesuffix(".plist").removesuffix(".savedstate").removesuffix(".app")
-        for marker in markers:
-            if normalized == marker:
-                return True
-            if "." in marker and re.search(r"(?:^|[._-])" + re.escape(marker) + r"(?:$|[._-])", normalized):
-                return True
+        if name_matches_running(part, markers):
+            return True
     return False

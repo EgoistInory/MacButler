@@ -16,6 +16,15 @@ export function bytes(value: number): string {
 export function shortPath(path: string): string {
   return path.replace(/^.*\/Users\/[^/]+(?=\/)/, "~");
 }
+export function formatAge(modifiedTs: number): string {
+  if (!modifiedTs) return "";
+  const days = Math.floor((Date.now() / 1000 - modifiedTs) / 86400);
+  if (days <= 0) return "今天";
+  if (days === 1) return "昨天";
+  if (days < 30) return `${days} 天前`;
+  const months = Math.floor(days / 30);
+  return months < 12 ? `${months} 个月前` : `${Math.floor(months / 12)} 年前`;
+}
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "发生错误，请重试";
 }
@@ -60,7 +69,7 @@ export function Notice({
       className={`notice ${tone}`}
       role={tone === "error" ? "alert" : "status"}
     >
-      <Icon size={18} />
+      <Icon size={17} />
       <div>{children}</div>
     </div>
   );
@@ -70,11 +79,13 @@ export function ViewHeader({
   description,
   loading,
   onRefresh,
+  extra,
 }: {
   title: string;
   description: string;
   loading?: boolean;
   onRefresh?: () => void;
+  extra?: React.ReactNode;
 }) {
   return (
     <header className="view-header">
@@ -82,23 +93,26 @@ export function ViewHeader({
         <h1>{title}</h1>
         <p>{description}</p>
       </div>
-      {onRefresh && (
-        <button
-          className="button secondary"
-          disabled={loading}
-          onClick={onRefresh}
-        >
-          <RefreshCw size={17} className={loading ? "spin" : ""} />
-          重新扫描
-        </button>
-      )}
+      <div className="view-header-actions">
+        {extra}
+        {onRefresh && (
+          <button
+            className="button secondary"
+            disabled={loading}
+            onClick={onRefresh}
+          >
+            <RefreshCw size={16} className={loading ? "spin" : ""} />
+            重新扫描
+          </button>
+        )}
+      </div>
     </header>
   );
 }
 export function Loading({ text = "正在扫描，请稍候…" }: { text?: string }) {
   return (
     <div className="empty" role="status">
-      <LoaderCircle className="spin" size={30} />
+      <LoaderCircle className="spin" size={28} />
       <p>{text}</p>
     </div>
   );
@@ -106,7 +120,7 @@ export function Loading({ text = "正在扫描，请稍候…" }: { text?: strin
 export function Empty({ text = "没有找到需要处理的项目" }: { text?: string }) {
   return (
     <div className="empty">
-      <FolderSearch size={34} />
+      <FolderSearch size={32} />
       <p>{text}</p>
     </div>
   );
@@ -131,18 +145,25 @@ export function SelectionSummary({
   value,
   label,
   count,
+  selectedBytes,
   onPreview,
 }: {
   value: number;
   label: string;
   count: number;
+  selectedBytes?: number;
   onPreview: () => void;
 }) {
   return (
     <section className="summary-panel">
-      <div>
+      <div className="summary-primary">
+        <span className="summary-eyebrow">{label}</span>
         <strong className="summary-amount">{bytes(value)}</strong>
-        <p>{label}</p>
+        {typeof selectedBytes === "number" && count > 0 && (
+          <p className="summary-selected-hint">
+            当前已选 <strong>{bytes(selectedBytes)}</strong> · 移入废纸篓可恢复
+          </p>
+        )}
       </div>
       <div className="summary-action">
         <button
@@ -196,7 +217,7 @@ export function Modal({
           disabled={busy}
           onClick={onClose}
         >
-          <X size={21} />
+          <X size={20} />
         </button>
       </div>
       {children}

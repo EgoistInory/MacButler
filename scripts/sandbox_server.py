@@ -34,6 +34,22 @@ def seed(root: Path) -> RootConfig:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as handle:
             handle.truncate(size)  # Sparse fixtures: representative logical sizes without allocating GB.
+
+    # Deep clean & System Insights fixtures (separate from the 5 base junk rules).
+    deep_files = {
+        ".cache/codex-runtimes/v1.0.0/runtime.bin": 960 * 1024**2,
+        ".cache/codex-runtimes/v1.1.0/runtime.bin": 840 * 1024**2,
+        ".codex/cache/index.bin": 110 * 1024**2,
+        ".codex/worktrees/task-old/payload.bin": 640 * 1024**2,
+        "Library/Application Support/Google/Chrome/OptGuideOnDeviceModel/weights.bin": 1500 * 1024**2,
+        "Codex/sample-project/dist/bundle.js": 420 * 1024**2,
+        "Codex/sample-project/node_modules/pkg/index.js": 310 * 1024**2,
+    }
+    for name, size in deep_files.items():
+        path = config.home / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as handle:
+            handle.truncate(size)
     return config
 
 

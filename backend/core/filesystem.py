@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import subprocess
 from xml.parsers.expat import ExpatError
 
 from backend.config import RootConfig
@@ -60,6 +61,30 @@ def file_size(path: Path) -> int:
         except OSError:
             continue
     return total
+
+
+def fast_dir_size(config: RootConfig, path: Path, timeout: float = 4.0) -> int:
+    """Fast directory size via native du in production, exact logical bytes in sandbox."""
+    if not no_symlink_path(config, path) or not path.exists():
+        return 0
+    if path.is_file():
+        try:
+            return path.stat().st_size
+        except OSError:
+            return 0
+    if not config.is_sandbox:
+        try:
+            result = subprocess.run(
+                ["/usr/bin/du", "-sk", str(path)],
+                capture_output=True, text=True, timeout=timeout, check=False,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                kilobytes = int(result.stdout.strip().split()[0])
+                if kilobytes >= 0:
+                    return kilobytes * 1024
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+    return file_size(path)
 
 
 def read_app_info(config: RootConfig, app: Path) -> dict | None:

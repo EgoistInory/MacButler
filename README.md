@@ -10,7 +10,7 @@
 .venv/bin/python run_app.py
 ```
 
-也可以双击 `start.command`。默认打开原生窗口；窗口初始化失败时回退到系统浏览器。使用 `--browser` 直接打开浏览器，`--no-open` 仅运行服务。默认端口为 8765，`--port 0` 自动选择可用端口。服务只监听 `127.0.0.1`，在启动终端按 Ctrl-C 退出。
+也可以双击 `start.command`，或执行 `.venv/bin/python scripts/build_macos_app.py` 生成签名版 `dist/MacButler.app`（用于独立加入 macOS 完全磁盘访问权限并双击启动）。默认打开原生窗口；窗口初始化失败时回退到系统浏览器。使用 `--browser` 直接打开浏览器，`--no-open` 仅运行服务。默认端口为 8765，`--port 0` 自动选择可用端口。服务只监听 `127.0.0.1`，在启动终端按 Ctrl-C 退出。
 
 ## 首次安装与构建
 

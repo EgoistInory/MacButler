@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AppWindow, ChevronRight, Search, ShieldCheck } from "lucide-react";
 import { api, AppLeftovers, InstalledApp } from "../api/client";
 import {
@@ -13,6 +13,7 @@ import {
   useResource,
   ViewHeader,
 } from "../components/shared";
+
 function protectedApp(app: InstalledApp) {
   return /^(com\.apple\.|group\.com\.apple\.)/i.test(app.bundle_id);
 }
@@ -43,36 +44,35 @@ function AppDrawer({
   const [selected, setSelected] = useState(new Set<string>());
   const [reload, setReload] = useState(0);
   const blocked = protectedApp(app) || app.is_running;
-  useEffect(() => {
-    let active = true;
+  const bundleKey = `${app.bundle_id}:${app.app_path}:${blocked}:${reload}`;
+  const [loadedKey, setLoadedKey] = useState("");
+
+  if (loadedKey !== bundleKey) {
+    setLoadedKey(bundleKey);
     setDetail(null);
     setError("");
     api
       .leftovers(app.bundle_id, app.app_path)
       .then((value) => {
-        if (active) {
-          setDetail(value);
-          setSelected(
-            new Set(
-              blocked
-                ? []
-                : [
-                    app.app_path,
-                    ...value.associated_files
-                      .filter((file) => !file.kind.endsWith("_review"))
-                      .map((file) => file.path),
-                  ],
-            ),
-          );
-        }
+        setDetail(value);
+        setSelected(
+          new Set(
+            blocked
+              ? []
+              : [
+                  app.app_path,
+                  ...value.associated_files
+                    .filter((file) => !file.kind.endsWith("_review"))
+                    .map((file) => file.path),
+                ],
+          ),
+        );
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e));
+        setError(errorMessage(e));
       });
-    return () => {
-      active = false;
-    };
-  }, [app.bundle_id, app.app_path, blocked, reload]);
+  }
+
   function toggle(path: string, checked: boolean) {
     setSelected((previous) => {
       const next = new Set(previous);
@@ -89,7 +89,7 @@ function AppDrawer({
     <Modal title={app.name} drawer onClose={onClose}>
       <div className="dialog-body">
         <p className="muted">
-          版本 {app.version || "未知"} · {app.bundle_id}
+          版本 {app.version || "未知"} · <code>{app.bundle_id}</code>
         </p>
         {blocked && (
           <Notice>
@@ -180,13 +180,19 @@ export default function AppUninstallerView({
 }) {
   const { data, loading, error, reload } = useResource(api.apps, revision);
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"name" | "size">("name");
   const [active, setActive] = useState<InstalledApp | null>(null);
-  const filtered =
+  const filtered = (
     data?.apps.filter((app) =>
       `${app.name} ${app.bundle_id}`
         .toLowerCase()
         .includes(query.toLowerCase()),
-    ) || [];
+    ) || []
+  ).sort((a, b) =>
+    sortBy === "size"
+      ? b.app_size_bytes - a.app_size_bytes
+      : a.name.localeCompare(b.name),
+  );
   return (
     <>
       <ViewHeader
@@ -197,7 +203,7 @@ export default function AppUninstallerView({
       />
       <div className="list-toolbar">
         <label className="search-input">
-          <Search size={18} />
+          <Search size={17} />
           <input
             aria-label="搜索已安装应用"
             placeholder="搜索名称或 BundleID"
@@ -205,7 +211,25 @@ export default function AppUninstallerView({
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <span className="muted">{data?.apps.length || 0} 个应用</span>
+        <div className="toolbar-actions">
+          <div className="segmented" role="group" aria-label="排序方式">
+            <button
+              type="button"
+              className={sortBy === "name" ? "active" : ""}
+              onClick={() => setSortBy("name")}
+            >
+              按名称
+            </button>
+            <button
+              type="button"
+              className={sortBy === "size" ? "active" : ""}
+              onClick={() => setSortBy("size")}
+            >
+              按体积
+            </button>
+          </div>
+          <span className="muted">{data?.apps.length || 0} 个应用</span>
+        </div>
       </div>
       {loading ? (
         <Loading />
@@ -222,7 +246,7 @@ export default function AppUninstallerView({
               onClick={() => setActive(app)}
             >
               <span className="app-icon">
-                <AppWindow size={25} />
+                <AppWindow size={22} />
               </span>
               <span className="app-info">
                 <strong>{app.name}</strong>
@@ -232,15 +256,15 @@ export default function AppUninstallerView({
                 <code>{shortPath(app.app_path)}</code>
               </span>
               {protectedApp(app) ? (
-                <span className="status-label">
-                  <ShieldCheck size={14} />
+                <span className="pill info">
+                  <ShieldCheck size={13} />
                   受保护
                 </span>
               ) : (
-                app.is_running && <span className="status-label">运行中</span>
+                app.is_running && <span className="pill caution">运行中</span>
               )}
               <span className="row-size">{bytes(app.app_size_bytes)}</span>
-              <ChevronRight size={18} />
+              <ChevronRight size={17} />
             </button>
           ))}
         </div>

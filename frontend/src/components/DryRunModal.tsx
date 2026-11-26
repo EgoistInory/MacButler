@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ShieldCheck } from "lucide-react";
-import { api, BrewAction, BrewResult, CleanupResult } from "../api/client";
+import { AlertTriangle, CheckCircle2, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  api,
+  BrewAction,
+  BrewResult,
+  CleanupResult,
+  DeleteMode,
+} from "../api/client";
 import { bytes, errorMessage, Loading, Modal, Notice } from "./shared";
 
 interface Props {
@@ -10,12 +16,14 @@ interface Props {
   onCompleted: () => void;
 }
 const actionNames = { install: "安装", upgrade: "升级", uninstall: "卸载" };
+
 export default function DryRunModal({
   paths = [],
   brewAction,
   onClose,
   onCompleted,
 }: Props) {
+  const [deleteMode, setDeleteMode] = useState<DeleteMode>("trash");
   const [preview, setPreview] = useState<CleanupResult | null>(null);
   const [result, setResult] = useState<CleanupResult | null>(null);
   const [brewResult, setBrewResult] = useState<BrewResult | null>(null);
@@ -23,13 +31,22 @@ export default function DryRunModal({
   const [loading, setLoading] = useState(!brewAction);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState("");
-  const previewPromise = useRef<Promise<CleanupResult> | null>(null);
+  const previewKeyRef = useRef<string>("");
+  const previewPromiseRef = useRef<Promise<CleanupResult> | null>(null);
+
   useEffect(() => {
     if (brewAction) return;
     let active = true;
-    // StrictMode must not issue two independent previews and invalidate the first.
-    if (!previewPromise.current) previewPromise.current = api.cleanup(paths);
-    previewPromise.current
+    const key = `${deleteMode}:${paths.join("|")}`;
+    setLoading(true);
+    setError("");
+    setConfirmed(false);
+    // StrictMode must not issue two independent previews for the same key and invalidate the first.
+    if (previewKeyRef.current !== key || !previewPromiseRef.current) {
+      previewKeyRef.current = key;
+      previewPromiseRef.current = api.cleanup(paths, true, deleteMode);
+    }
+    previewPromiseRef.current
       .then((value) => {
         if (active) setPreview(value);
       })
@@ -42,7 +59,8 @@ export default function DryRunModal({
     return () => {
       active = false;
     };
-  }, []);
+  }, [brewAction, deleteMode, paths]);
+
   async function execute() {
     if (!confirmed || executing) return;
     setExecuting(true);
@@ -51,13 +69,15 @@ export default function DryRunModal({
       if (brewAction) {
         const value = await api.brew(brewAction.action, brewAction.token);
         setBrewResult(value);
-      } else if (preview)
+      } else if (preview) {
         setResult(
           await api.cleanup(
             preview.deleted_paths.map((item) => item.path),
             false,
+            deleteMode,
           ),
         );
+      }
       onCompleted();
     } catch (e) {
       setError(errorMessage(e));
@@ -66,12 +86,15 @@ export default function DryRunModal({
       setExecuting(false);
     }
   }
+
   const completed = Boolean(result || brewResult);
+  const isPermanent = !brewAction && deleteMode === "permanent";
   const title = brewAction
     ? `确认${actionNames[brewAction.action]}软件`
     : completed
       ? "处理结果"
       : "清理预览";
+
   return (
     <Modal title={title} onClose={onClose} busy={executing}>
       {loading ? (
@@ -94,20 +117,68 @@ export default function DryRunModal({
             </>
           ) : (
             <>
-              <div className="preview-total">
-                <ShieldCheck size={25} />
+              {!completed && (
+                <div className="delete-mode-bar">
+                  <span className="muted small">清理方式</span>
+                  <div
+                    className="segmented"
+                    role="group"
+                    aria-label="清理方式"
+                  >
+                    <button
+                      type="button"
+                      className={deleteMode === "trash" ? "active" : ""}
+                      disabled={executing}
+                      onClick={() => setDeleteMode("trash")}
+                    >
+                      移入废纸篓（可恢复）
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        deleteMode === "permanent" ? "active danger-tab" : ""
+                      }
+                      disabled={executing}
+                      onClick={() => setDeleteMode("permanent")}
+                    >
+                      永久删除（跳过废纸篓）
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className={`preview-total ${isPermanent ? "danger-accent" : ""}`}>
+                {isPermanent ? (
+                  <AlertTriangle size={24} />
+                ) : (
+                  <ShieldCheck size={25} />
+                )}
                 <div>
                   <strong>
                     {bytes((result || preview)?.total_freed_bytes || 0)}
                   </strong>
                   <span>
-                    {completed ? "已移入废纸篓的文件体积" : "预计处理体积"}
+                    {completed
+                      ? isPermanent
+                        ? "已永久删除并直接释放磁盘空间"
+                        : "已移入废纸篓的文件体积"
+                      : isPermanent
+                        ? "预计直接释放体积（跳过废纸篓）"
+                        : "预计处理体积"}
                   </span>
                 </div>
               </div>
-              <p className="muted">
-                文件会移入废纸篓。清空废纸篓后才会回收磁盘空间。
-              </p>
+
+              {isPermanent ? (
+                <Notice tone="error">
+                  警告：永久删除将跳过废纸篓直接销毁文件并立即释放空间，无法从废纸篓恢复，请逐项核对路径。
+                </Notice>
+              ) : (
+                <p className="muted">
+                  文件会移入废纸篓。清空废纸篓后才会回收磁盘空间。
+                </p>
+              )}
+
               <div className="preview-files">
                 {(result || preview)?.deleted_paths.map((item) => (
                   <div className="preview-file" key={item.path}>
@@ -129,6 +200,7 @@ export default function DryRunModal({
               )}
             </>
           )}
+
           {error && (
             <Notice tone="error">
               {error} 请关闭后重新预览，避免重复执行。
@@ -136,8 +208,9 @@ export default function DryRunModal({
           )}
           {result && (
             <Notice tone={result.rejected_paths.length ? "warning" : "success"}>
-              已处理 {result.deleted_paths.length} 项，跳过{" "}
-              {result.rejected_paths.length} 项。
+              {isPermanent
+                ? `已永久删除 ${result.deleted_paths.length} 项，跳过 ${result.rejected_paths.length} 项。`
+                : `已处理 ${result.deleted_paths.length} 项，跳过 ${result.rejected_paths.length} 项。`}
             </Notice>
           )}
           {brewResult && (
@@ -166,7 +239,9 @@ export default function DryRunModal({
               <span>
                 {brewAction
                   ? `我已核对软件，确认交由 Homebrew ${actionNames[brewAction.action]}`
-                  : "我已核对路径，确认移入废纸篓"}
+                  : isPermanent
+                    ? "我已核对路径，确认永久删除（跳过废纸篓，不可恢复）"
+                    : "我已核对路径，确认移入废纸篓"}
               </span>
             </label>
           )}
@@ -188,7 +263,11 @@ export default function DryRunModal({
               取消
             </button>
             <button
-              className={`button ${brewAction?.action === "uninstall" ? "danger" : "primary"}`}
+              className={`button ${
+                brewAction?.action === "uninstall" || isPermanent
+                  ? "danger"
+                  : "primary"
+              }`}
               disabled={
                 loading ||
                 executing ||
@@ -198,11 +277,14 @@ export default function DryRunModal({
               }
               onClick={execute}
             >
+              {isPermanent && !executing && <Trash2 size={15} />}
               {executing
                 ? "正在处理，请勿关闭…"
                 : brewAction
                   ? `确认${actionNames[brewAction.action]}`
-                  : "移入废纸篓"}
+                  : isPermanent
+                    ? "永久删除"
+                    : "移入废纸篓"}
             </button>
           </>
         )}

@@ -82,6 +82,7 @@ class AppAnalyzer:
             names.add(app.name.casefold())
         files = []
         seen = set()
+        deleter = SafeDeleter(self.config)
         for directory, kind in ASSOCIATION_DIRS.items():
             for path in children(self.config, self.config.library / directory):
                 normalized = path.name.casefold()
@@ -100,21 +101,21 @@ class AppAnalyzer:
                     matched = normalized == identifier
                 if matched:
                     association_kind = "shared_review" if duplicate_id or (directory == "Application Support" and normalized == app.name.casefold() and duplicate_name) else kind
-                    self._append(files, seen, path, association_kind)
+                    self._append(files, seen, path, association_kind, deleter)
         for path in children(self.config, self.config.system_library / "LaunchAgents"):
             stem = path.name.casefold().removesuffix(".plist")
             if path.name.casefold().endswith(".plist") and (stem == identifier or stem.startswith(identifier + ".")):
-                self._append(files, seen, path, "shared_review" if duplicate_id else "launch_agent")
+                self._append(files, seen, path, "shared_review" if duplicate_id else "launch_agent", deleter)
         for path in self._receipt_paths(app.bundle_id):
-            self._append(files, seen, path, "receipt_review")
+            self._append(files, seen, path, "receipt_review", deleter)
         return AppLeftovers(bundle_id=app.bundle_id, app_name=app.name, app_path=app.app_path,
                             total_size_bytes=sum(item.size_bytes for item in files), associated_files=files)
 
-    def _append(self, output, seen, path, kind):
+    def _append(self, output, seen, path, kind, deleter: SafeDeleter):
         if str(path) in seen or not no_symlink_path(self.config, path):
             return
         try:
-            if not path.exists() or SafeDeleter(self.config).is_protected_name(path):
+            if not path.exists() or deleter.is_protected_name(path):
                 return
             output.append(AssociatedFile(path=str(path), kind=kind, size_bytes=file_size(path)))
             seen.add(str(path))

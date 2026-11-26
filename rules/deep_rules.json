@@ -1,0 +1,232 @@
+{
+  "categories": [
+    {
+      "id": "agent_ide_caches",
+      "name": "AI Agent 与 IDE 缓存",
+      "description": "Codex 运行时与孤立工作树、Antigravity / VS Code / Cursor 缓存与旧扩展包（保留对话、数据库与技能配置）",
+      "risk_level": "safe",
+      "entries": [
+        {
+          "path": "~/.cache/codex-runtimes",
+          "mode": "children",
+          "risk_level": "safe",
+          "keep_latest": 1,
+          "reason": "旧版本 Codex 运行时缓存，清理后可自动按需下载；已默认保护最新 1 份"
+        },
+        {
+          "path": "~/.codex/cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Codex 临时缓存文件，可安全清理并自动重建"
+        },
+        {
+          "path": "~/.codex/worktrees",
+          "mode": "children",
+          "risk_level": "caution",
+          "reason": "Codex 并行任务留下的 Git Worktree 副本；确认任务已合并后可清理"
+        },
+        {
+          "path": "~/.codex/generated_images",
+          "mode": "target",
+          "risk_level": "caution",
+          "reason": "Agent 生成的临时图像产物，建议核对后再清理"
+        },
+        {
+          "path": "~/.codex/shell_snapshots",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Codex 内置终端生成的 Shell 环境快照，可安全清理并自动重建"
+        },
+        {
+          "path": "~/.codex/computer-use",
+          "mode": "target",
+          "risk_level": "caution",
+          "reason": "Codex 桌面操作与截屏过渡产物，确认无需保留后可清理"
+        },
+        {
+          "path": "~/Library/Application Support/Codex/artifact-sessions",
+          "mode": "target",
+          "risk_level": "caution",
+          "reason": "Codex 工具调用留下的会话产物缓存，确认无需回溯旧产物后可清理"
+        },
+        {
+          "path": "~/Library/Caches/com.google.antigravity",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Antigravity 应用缓存，运行中时自动跳过"
+        },
+        {
+          "path": "~/Library/Caches/Codex",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Codex 桌面端缓存，运行中时自动跳过"
+        },
+        {
+          "path": "~/Library/Application Support/Antigravity IDE/CachedExtensionVSIXs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "IDE 扩展安装压缩包缓存，不影响已安装扩展"
+        },
+        {
+          "path": "~/Library/Application Support/Antigravity IDE/Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Antigravity IDE 磁盘缓存，重启后自动重建"
+        },
+        {
+          "path": "~/Library/Application Support/Antigravity IDE/CachedData",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "V8 / 渲染进程字节码缓存，可安全重建"
+        },
+        {
+          "path": "~/Library/Application Support/Antigravity IDE/GPUCache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Electron GPU 着色器缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Code/CachedExtensionVSIXs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "VS Code 扩展包缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Code/Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "VS Code 磁盘缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Code/CachedData",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "VS Code 字节码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Codex/Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Codex 桌面端 Web 缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Codex/GraphiteDawnCache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Chromium Graphite/Dawn 图形缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Codex/component_crx_cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Chromium 组件下载缓存"
+        }
+      ]
+    },
+    {
+      "id": "browser_ai_caches",
+      "name": "浏览器端侧模型与缓存",
+      "description": "Chrome 端侧 AI 模型、扩展安装包缓存与 Service Worker 缓存（保留书签、历史、密码与登录态）",
+      "risk_level": "safe",
+      "entries": [
+        {
+          "path": "~/Library/Application Support/Google/Chrome/OptGuideOnDeviceModel",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Chrome 端侧大模型缓存（常见占用 3–4 GB），关闭浏览器后可安全移入废纸篓"
+        },
+        {
+          "path": "~/Library/Application Support/Google/Chrome/OptGuideOnDeviceClassifierModel",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Chrome 本地分类器模型缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Google/Chrome/extensions_crx_cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Chrome 扩展 CRX 缓存包"
+        },
+        {
+          "path": "~/Library/Application Support/Google/Chrome/component_crx_cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Chrome 组件更新缓存包"
+        },
+        {
+          "path": "~/Library/Application Support/Google/Chrome/Snapshots",
+          "mode": "target",
+          "risk_level": "caution",
+          "reason": "Chrome 升级版本快照备份"
+        },
+        {
+          "path": "~/Library/Application Support/Google/Chrome/Default/Service Worker/CacheStorage",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "站点离线 CacheStorage 缓存，不影响登录状态"
+        },
+        {
+          "path": "~/Library/Application Support/Google/Chrome/Profile */Service Worker/CacheStorage",
+          "mode": "glob",
+          "risk_level": "safe",
+          "reason": "多配置账号下的站点 CacheStorage 缓存"
+        }
+      ]
+    },
+    {
+      "id": "project_artifacts",
+      "name": "项目构建产物与中间包",
+      "description": "开发工作区中的 dist / out / build / node_modules / .venv / __pycache__ / target（严禁触碰源码与 .git）",
+      "risk_level": "caution",
+      "workspace_roots": ["~/Codex", "~/Projects", "~/Developer", "~/Github", "~/Workspace", "~/Code", "~/src"],
+      "minimum_size_bytes": 1048576,
+      "max_depth": 3,
+      "safe_artifact_names": ["dist", "build", "out", ".next", ".nuxt", ".turbo", ".parcel-cache", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage", ".vite"],
+      "caution_artifact_names": ["node_modules", ".venv", "venv", "target"]
+    },
+    {
+      "id": "system_dev_caches",
+      "name": "开发运行时与归档缓存",
+      "description": "Xcode 归档与设备符号、Gradle / Cargo / Torch / Playwright / Homebrew 下载包",
+      "risk_level": "caution",
+      "entries": [
+        {
+          "path": "~/Library/Developer/Xcode/Archives",
+          "mode": "children",
+          "risk_level": "caution",
+          "reason": "历史 Xcode 打包归档，若已发布且不再需要调试符号可清理"
+        },
+        {
+          "path": "~/Library/Developer/Xcode/iOS DeviceSupport",
+          "mode": "children",
+          "risk_level": "safe",
+          "reason": "真机调试符号文件，再次连接设备时 Xcode 会自动重建"
+        },
+        {
+          "path": "~/.cache/torch",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "PyTorch 模型与编译缓存"
+        },
+        {
+          "path": "~/.gradle/caches",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Gradle 构建与依赖缓存"
+        },
+        {
+          "path": "~/.cargo/registry/cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Rust Cargo Crate 下载压缩包缓存"
+        },
+        {
+          "path": "~/Library/Caches/Homebrew/downloads",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Homebrew 安装后留下的安装包下载缓存"
+        }
+      ]
+    }
+  ]
+}
