@@ -1,3 +1,29 @@
+[project]
+name = "macbutler"
+version = "1.0.0"
+description = "本地运行的 macOS 维护工具：垃圾扫描、深度清理、应用卸载与空间透镜"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "pydantic>=2.10,<3",
+    "psutil>=6,<8",
+    "send2trash>=1.8.3,<3",
+    "pywebview>=5.4,<7",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<10",
+    "httpx>=0.28,<1",
+]
+
+[tool.uv]
+# 应用而非可安装库：只管理依赖与虚拟环境，不把 backend 打成包安装。
+package = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

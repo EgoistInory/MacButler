@@ -38,21 +38,32 @@ MacButler 的首要目标是**不误删**：
 
 ## 快速开始
 
-需要 macOS、Python 3.11+、Node.js 22.12+ 与 npm。
+需要 macOS、[uv](https://docs.astral.sh/uv/)（`brew install uv`）、Node.js 22.12+ 与 npm。Python 由 uv 按 `pyproject.toml`（`>=3.11`）自动选择或下载。
 
 ```sh
 git clone https://github.com/EgoistInory/MacButler.git
 cd MacButler
-python3 -m venv .venv
-.venv/bin/python -m pip install --no-input -r requirements.txt
+uv sync                      # 按 uv.lock 创建 .venv 并安装依赖（含 pytest、httpx）
 cd frontend
 npm ci --no-audit --no-fund --ignore-scripts
 npm run build
 cd ..
-.venv/bin/python run_app.py
+uv run python run_app.py
 ```
 
-`requirements-lock.txt` 记录实际验收的 macOS ARM64 / Python 3.14.5 环境，`frontend/package-lock.json` 固定前端依赖。其他 Python 版本优先使用 `requirements.txt` 解析兼容版本。无需安装 Homebrew 即可使用其他模块。
+### Python 依赖管理（uv）
+
+- `pyproject.toml` 是依赖的唯一来源：运行依赖在 `[project].dependencies`，测试依赖在 `[dependency-groups].dev`。`uv.lock` 固定全平台解析结果，请一并提交。
+- 常用命令：`uv add <包>` 添加依赖，`uv add --dev <包>` 添加测试依赖，`uv lock --upgrade` 升级并重新锁定，`uv sync` 同步环境，`uv run <命令>` 在项目环境中运行。
+- 为兼容旧流程，`requirements.txt`（版本范围）与 `requirements-lock.txt`（由 `uv.lock` 导出的精确版本）仍保留，仅供不使用 uv 的场景：`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`。更新依赖后请重新导出：
+
+  ```sh
+  uv export --frozen --no-hashes --no-annotate --no-header --no-emit-project --all-groups -o requirements-lock.txt
+  ```
+
+- uv 创建的 `.venv` 与原有目录一致，`start.command`、`MacButler.app` 打包脚本及下文命令（`.venv/bin/python …`）无需改动。
+
+无需安装 Homebrew 即可使用其他模块。
 
 启动参数：`--browser` 用系统浏览器打开，`--no-open` 仅运行服务，`--port 0` 自动选择端口（默认 8765）。也可双击 `start.command`。
 
@@ -61,7 +72,7 @@ cd ..
 macOS 的权限列表无法直接添加 `.py` 脚本。生成独立的签名应用包后即可授权：
 
 ```sh
-.venv/bin/python scripts/build_macos_app.py
+uv run python scripts/build_macos_app.py
 open -R dist/MacButler.app
 ```
 
@@ -74,11 +85,13 @@ open -R dist/MacButler.app
 ## 验证与测试
 
 ```sh
-.venv/bin/pytest tests/ -v
+uv run pytest tests/ -v
 cd frontend && npm run build && npm run test:ui && cd ..
-.venv/bin/python scripts/smoke_launcher.py
-.venv/bin/python scripts/smoke_launcher_lifecycle.py
+uv run python scripts/smoke_launcher.py
+uv run python scripts/smoke_launcher_lifecycle.py
 ```
+
+（`uv run` 等价于 `.venv/bin/python` / `.venv/bin/pytest`。）
 
 - pytest 全部通过 `tmp_path` 注入 `RootConfig`；测试防护禁止扫描宿主机 `/Applications`、`~/Library`、`/Library`，并拦截真实进程列表、系统命令和废纸篓调用。
 - UI 测试使用本机已安装的 Google Chrome 无头模式、临时浏览器配置与三个临时沙盒后端（8877/8878/8879），Homebrew 完全模拟；运行前需已构建 `frontend/dist` 且端口空闲。截图与结果默认保存在 `/private/tmp/macbutler-acceptance`，可用 `MACBUTLER_QA_DIR` 修改。
