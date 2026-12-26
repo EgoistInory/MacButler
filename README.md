@@ -67,18 +67,23 @@ uv run python run_app.py
 
 启动参数：`--browser` 用系统浏览器打开，`--no-open` 仅运行服务，`--port 0` 自动选择端口（默认 8765）。也可双击 `start.command`。
 
-## 完全磁盘访问权限（FDA）
+## 快速启动器与完全磁盘访问权限（FDA）
 
-macOS 的权限列表无法直接添加 `.py` 脚本。生成独立的签名应用包后即可授权：
+macOS 的权限列表无法直接添加 `.py` 脚本，每次用终端启动也不够顺手。可在**项目根目录**一键打包本地签名版 `MacButler.app` 快速启动器（自动适配 uv 独立 Python、Homebrew Python 与系统 Python.framework，并自动运行启动自检）：
 
 ```sh
+# 仅构建到 dist/MacButler.app
 uv run python scripts/build_macos_app.py
-open -R dist/MacButler.app
+
+# 构建并同步安装到 ~/Applications/MacButler.app（免 sudo，支持聚焦搜索 / 拖入程序坞）
+uv run python scripts/build_macos_app.py --install --reveal
 ```
 
-在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中添加 `dist/MacButler.app`，之后用它启动。界面顶部的权限横幅也提供「打包 MacButler.app」「定位」「前往设置」按钮。
+> 提示：请确保在项目根目录执行上述命令（若当前终端位于 `scripts/` 子目录，直接运行 `uv run python build_macos_app.py` 即可）。
 
-`MacButler.app` 是本地 ad-hoc 签名的轻量启动器：它内嵌调用本机已安装的 Python 与项目 `.venv`，**不是**可分发的独立安装包，未经公证。移动项目目录或重建虚拟环境后，请重新运行上述打包命令。
+在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中添加 `MacButler.app`，之后直接双击或通过聚焦搜索启动。界面顶部的权限横幅也提供「打包 MacButler.app」「定位」「前往设置」按钮。
+
+`MacButler.app` 是本地 ad-hoc 签名的轻量启动器：它通过 `-rpath` 与 `dlopen` 同进程加载当前 `.venv` 与对应的 `libpython`（兼容 uv `python-build-standalone` 的 `lib/libpython3.x.dylib` 与系统 `Python.framework`），**不是**可分发的独立安装包，未经公证。移动项目目录或重建虚拟环境后，重新运行上述打包命令即可；若路径失效，从访达双击时会弹出原生的修复提示框。
 
 权限探测只是对受 TCC 保护文件的只读尝试，不是权威查询；无法确认时会提示，读取不到的目录会跳过。
 

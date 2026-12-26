@@ -22,12 +22,32 @@ LAUNCHER_C_SOURCE = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int copy_plist_string(CFBundleRef bundle, CFStringRef key, char *out, size_t cap) {
     CFTypeRef val = CFBundleGetValueForInfoDictionaryKey(bundle, key);
     if (!val || CFGetTypeID(val) != CFStringGetTypeID()) return 0;
     return CFStringGetCString((CFStringRef)val, out, (CFIndex)cap, kCFStringEncodingUTF8);
+}
+
+static void show_finder_alert(const char *msg) {
+    if (isatty(STDOUT_FILENO)) return;
+    pid_t pid = fork();
+    if (pid == 0) {
+        char script[1024];
+        snprintf(
+            script,
+            sizeof(script),
+            "display alert \"MacButler 启动失败\" message \"%s\" as critical",
+            msg
+        );
+        execl("/usr/bin/osascript", "osascript", "-e", script, (char *)NULL);
+        _exit(1);
+    } else if (pid > 0) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+    }
 }
 
 static void redirect_finder_logs(void) {
@@ -60,10 +80,12 @@ int main(int argc, char **argv) {
         !copy_plist_string(bundle, CFSTR("MacButlerVenvPython"), venv_python, sizeof(venv_python)) ||
         !copy_plist_string(bundle, CFSTR("MacButlerPythonLib"), python_lib, sizeof(python_lib))) {
         fprintf(stderr, "MacButler: missing launcher metadata in Info.plist.\n");
+        show_finder_alert("启动器配置不完整，请在项目根目录重新运行 uv run python scripts/build_macos_app.py。");
         return 1;
     }
     if (chdir(project_root) != 0) {
         perror("MacButler chdir");
+        show_finder_alert("找不到 MacButler 项目目录，若移动过目录请重新运行打包脚本。");
         return 1;
     }
     redirect_finder_logs();
@@ -72,11 +94,13 @@ int main(int argc, char **argv) {
     void *lib = dlopen(python_lib, RTLD_LAZY | RTLD_GLOBAL);
     if (!lib) {
         fprintf(stderr, "MacButler dlopen(%s): %s\n", python_lib, dlerror());
+        show_finder_alert("无法加载 Python 运行库，请确认 uv 环境完好并重新运行打包脚本。");
         return 1;
     }
     int (*py_bytes_main)(int, char **) = (int (*)(int, char **))dlsym(lib, "Py_BytesMain");
     if (!py_bytes_main) {
         fprintf(stderr, "MacButler dlsym(Py_BytesMain): %s\n", dlerror());
+        show_finder_alert("Python 运行库缺少 Py_BytesMain 入口，请重新运行打包脚本。");
         return 1;
     }
     char run_script[PATH_MAX];
@@ -116,12 +140,10 @@ def _render_icon_png(path: Path, size: int = 256) -> None:
         dy = abs(y - cy)
         for x in range(size):
             dx = abs(x - cx)
-            # Squircle distance approximation
             norm = (dx / radius) ** 4 + (dy / radius) ** 4
             if norm > 1.0:
                 rows.extend((0, 0, 0, 0))
                 continue
-            # Mint stylized 'M' shield stroke
             nx = (x - cx) / inner_r
             ny = (y - cy) / inner_r
             in_m = (
@@ -140,29 +162,74 @@ def _render_icon_png(path: Path, size: int = 256) -> None:
     path.write_bytes(png)
 
 
-def _resolve_python_lib() -> str:
-    base = Path(sys.base_prefix)
-    ldlib = sysconfig.get_config_var("LDLIBRARY") or ""
-    if ldlib:
-        candidate = base.parent.parent / ldlib if ldlib.startswith("Python.framework") else base / ldlib
-        if candidate.exists():
+def _resolve_python_lib(
+    *,
+    base_prefix: Path | None = None,
+    version_info: tuple[int, int] | None = None,
+    ldlib: str | None = None,
+    libdir: str | None = None,
+) -> str | None:
+    """Locate libpython across uv python-build-standalone, Homebrew, and python.org Framework builds."""
+    base = Path(base_prefix if base_prefix is not None else sys.base_prefix)
+    major, minor = version_info if version_info is not None else (sys.version_info.major, sys.version_info.minor)
+    ldlibrary = (sysconfig.get_config_var("LDLIBRARY") or "") if ldlib is None else ldlib
+    cfg_libdir = (sysconfig.get_config_var("LIBDIR") or "") if libdir is None else libdir
+
+    candidates: list[Path] = []
+    # 1. uv python-build-standalone / pyenv / conda layout: <base_prefix>/lib/libpython3.X*.dylib
+    base_lib = base / "lib"
+    candidates.extend([
+        base_lib / f"libpython{major}.{minor}.dylib",
+        base_lib / f"libpython{major}.{minor}t.dylib",
+    ])
+    if ldlibrary and "/" not in ldlibrary:
+        candidates.append(base_lib / ldlibrary)
+    if base_lib.is_dir():
+        candidates.extend(sorted(base_lib.glob(f"libpython{major}.{minor}*.dylib")))
+
+    # 2. macOS Framework builds (python.org & Homebrew)
+    candidates.append(base / "Python")
+    if ldlibrary:
+        if ldlibrary.startswith("Python.framework"):
+            candidates.append(base.parent.parent / ldlibrary)
+        candidates.append(base / ldlibrary)
+
+    # 3. sysconfig LIBDIR fallback (skip nonexistent build-time paths like /install/lib)
+    if cfg_libdir:
+        lib_dir_path = Path(cfg_libdir)
+        if lib_dir_path.is_dir():
+            if ldlibrary and "/" not in ldlibrary:
+                candidates.append(lib_dir_path / ldlibrary)
+            candidates.append(lib_dir_path / f"libpython{major}.{minor}.dylib")
+            candidates.extend(sorted(lib_dir_path.glob(f"libpython{major}.{minor}*.dylib")))
+
+    seen: set[Path] = set()
+    for candidate in candidates:
+        try:
+            if candidate in seen or not candidate.is_file():
+                continue
+            seen.add(candidate)
             return str(candidate.resolve())
-    direct = base / "Python"
-    if direct.exists():
-        return str(direct.resolve())
-    libdir = sysconfig.get_config_var("LIBDIR")
-    if libdir:
-        for ext in (".dylib", ""):
-            for p in Path(libdir).glob(f"libpython3*{ext}"):
-                return str(p.resolve())
-    return str(direct)
+        except OSError:
+            continue
+    return None
+
+
+def _resolve_venv_python() -> str:
+    # Keep symlink path inside .venv so Python reads .venv/pyvenv.cfg and activates uv dependencies.
+    venv_py = PROJECT_ROOT / ".venv/bin/python"
+    if venv_py.exists():
+        return str(venv_py)
+    return sys.executable
 
 
 def build_app_bundle(
     config: RootConfig,
     *,
     output_dir: Path | None = None,
+    install_to_user_apps: bool = False,
     command_runner=None,
+    python_lib_override: str | None = None,
 ) -> BuildAppResult:
     target_dir = output_dir or (PROJECT_ROOT / "dist")
     app_path = target_dir / "MacButler.app"
@@ -176,6 +243,14 @@ def build_app_bundle(
     codesign = shutil.which("codesign") or "/usr/bin/codesign"
     if command_runner is None and (not Path(clang).is_file() or not Path(codesign).is_file()):
         return BuildAppResult(ok=False, app_path=str(app_path), message="缺少 clang 或 codesign，请先安装 Xcode Command Line Tools。")
+
+    python_lib = python_lib_override if python_lib_override is not None else _resolve_python_lib()
+    if not python_lib or (command_runner is None and not Path(python_lib).is_file()):
+        return BuildAppResult(
+            ok=False,
+            app_path=str(app_path),
+            message="未能定位动态 libpython 运行库（uv 独立版或系统 Python.framework），请运行 uv sync 后重试。",
+        )
 
     contents = app_path / "Contents"
     macos_dir = contents / "MacOS"
@@ -199,8 +274,9 @@ def build_app_bundle(
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "13.0",
         "MacButlerProjectRoot": str(PROJECT_ROOT),
-        "MacButlerVenvPython": sys.executable,
-        "MacButlerPythonLib": _resolve_python_lib(),
+        "MacButlerVenvPython": _resolve_venv_python(),
+        "MacButlerPythonLib": python_lib,
+        "MacButlerPythonBasePrefix": str(Path(sys.base_prefix).resolve()),
     }
 
     with tempfile.TemporaryDirectory(prefix="macbutler-build-") as tmp:
@@ -229,8 +305,18 @@ def build_app_bundle(
 
         (contents / "Info.plist").write_bytes(plistlib.dumps(plist_data, fmt=plistlib.FMT_XML))
 
+        rpath_dir = str(Path(python_lib).parent)
         compile_res = runner(
-            [clang, "-O2", "-framework", "CoreFoundation", str(c_file), "-o", str(binary_path)],
+            [
+                clang,
+                "-O2",
+                "-framework",
+                "CoreFoundation",
+                f"-Wl,-rpath,{rpath_dir}",
+                str(c_file),
+                "-o",
+                str(binary_path),
+            ],
             capture_output=True, text=True, timeout=30, check=False,
         )
         if compile_res.returncode != 0:
@@ -243,8 +329,40 @@ def build_app_bundle(
         if sign_res.returncode != 0:
             return BuildAppResult(ok=False, app_path=str(app_path), message=f"本地签名失败: {sign_res.stderr[:400]}")
 
+    # Post-build smoke verification on live macOS: confirms dlopen + Py_BytesMain + .venv work together.
+    if command_runner is None:
+        try:
+            smoke = runner([str(binary_path), "--help"], capture_output=True, text=True, timeout=10, check=False)
+            if smoke.returncode != 0:
+                return BuildAppResult(
+                    ok=False,
+                    app_path=str(app_path),
+                    message=f"启动器自检失败（libpython={python_lib}）: {(smoke.stderr or smoke.stdout)[:400]}",
+                )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return BuildAppResult(ok=False, app_path=str(app_path), message=f"启动器自检异常: {error}")
+
+    final_path = app_path
+    if install_to_user_apps:
+        user_apps = config.user_applications
+        user_apps.mkdir(parents=True, exist_ok=True)
+        installed_app = user_apps / "MacButler.app"
+        if installed_app.exists():
+            shutil.rmtree(installed_app)
+        shutil.copytree(app_path, installed_app, symlinks=True)
+        if command_runner is None:
+            runner(
+                [codesign, "--force", "--deep", "--sign", "-", "--identifier", APP_BUNDLE_ID, str(installed_app)],
+                capture_output=True, text=True, timeout=20, check=False,
+            )
+        final_path = installed_app
+
     return BuildAppResult(
         ok=True,
-        app_path=str(app_path),
-        message="已生成签名版 MacButler.app。请在访达中将其拖入「完全磁盘访问权限」，然后改用 MacButler.app 启动。",
+        app_path=str(final_path),
+        message=(
+            f"已生成并安装签名版 MacButler.app 至 {final_path}（可直接通过聚焦搜索 / 访达双击启动，并加入「完全磁盘访问权限」）。"
+            if install_to_user_apps
+            else "已生成签名版 MacButler.app 并通过自检。请在访达中将其拖入「完全磁盘访问权限」，然后改用 MacButler.app 启动。"
+        ),
     )

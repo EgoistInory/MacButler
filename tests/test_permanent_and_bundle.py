@@ -3,7 +3,7 @@ import subprocess
 
 from fastapi.testclient import TestClient
 
-from backend.core.app_builder import APP_BUNDLE_ID, build_app_bundle
+from backend.core.app_builder import APP_BUNDLE_ID, _resolve_python_lib, build_app_bundle
 from backend.core.safe_deleter import SafeDeleter
 from backend.main import create_app
 from run_app import parse_args
@@ -76,15 +76,55 @@ def test_app_builder_writes_valid_bundle_with_mocked_runner(roots, tmp_path):
             out_idx = args.index("-o") + 1
             out_file = tmp_path / "MacButler.app/Contents/MacOS/MacButler"
             assert str(out_file) == args[out_idx]
+            assert any(arg.startswith("-Wl,-rpath,") for arg in args)
             out_file.write_bytes(b"macho-stub")
         return subprocess.CompletedProcess(args, 0, "", "")
 
-    res = build_app_bundle(roots, output_dir=tmp_path, command_runner=fake_run)
+    res = build_app_bundle(
+        roots,
+        output_dir=tmp_path,
+        install_to_user_apps=True,
+        command_runner=fake_run,
+        python_lib_override="/fake/uv/python/lib/libpython3.13.dylib",
+    )
     assert res.ok is True
-    plist = plistlib.loads((tmp_path / "MacButler.app/Contents/Info.plist").read_bytes())
+    assert res.app_path == str(roots.user_applications / "MacButler.app")
+    plist = plistlib.loads((roots.user_applications / "MacButler.app/Contents/Info.plist").read_bytes())
     assert plist["CFBundleIdentifier"] == APP_BUNDLE_ID
     assert plist["CFBundleExecutable"] == "MacButler"
+    assert plist["MacButlerPythonLib"] == "/fake/uv/python/lib/libpython3.13.dylib"
     assert any("codesign" in cmd[0] for cmd in commands)
+
+
+def test_resolve_python_lib_supports_uv_standalone_and_framework(tmp_path):
+    # 1. uv python-build-standalone layout with broken build-time LIBDIR=/install/lib
+    uv_base = tmp_path / "uv-py"
+    uv_dylib = uv_base / "lib/libpython3.13.dylib"
+    uv_dylib.parent.mkdir(parents=True)
+    uv_dylib.write_bytes(b"dylib")
+    resolved_uv = _resolve_python_lib(
+        base_prefix=uv_base,
+        version_info=(3, 13),
+        ldlib="libpython3.13.dylib",
+        libdir="/install/lib",
+    )
+    assert resolved_uv == str(uv_dylib.resolve())
+
+    # 2. macOS Framework Python layout
+    fw_base = tmp_path / "Python.framework/Versions/3.14"
+    fw_bin = fw_base / "Python"
+    fw_bin.parent.mkdir(parents=True)
+    fw_bin.write_bytes(b"framework")
+    resolved_fw = _resolve_python_lib(
+        base_prefix=fw_base,
+        version_info=(3, 14),
+        ldlib="Python.framework/Versions/3.14/Python",
+        libdir=str(fw_base / "lib"),
+    )
+    assert resolved_fw == str(fw_bin.resolve())
+
+    # 3. Missing library returns None cleanly
+    assert _resolve_python_lib(base_prefix=tmp_path / "empty", version_info=(3, 13), ldlib="", libdir="/nonexistent") is None
 
 
 def test_parse_args_ignores_launchservices_psn():
