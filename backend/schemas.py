@@ -62,6 +62,7 @@ class DeepItem(Model):
     name: str
     project_name: str = ""
     size_bytes: int
+    physical_bytes: int = 0
     modified_ts: float
     risk_level: Literal["safe", "caution"]
     reason: str
@@ -70,6 +71,8 @@ class DeepItem(Model):
     reconstruct_hint: str = ""
     is_stale: bool = False
     env_kind: str = ""
+    quit_bundle_id: str = ""
+    quit_app_name: str = ""
 
 
 class DeepCategory(Model):
@@ -79,12 +82,14 @@ class DeepCategory(Model):
     risk_level: Literal["safe", "caution"]
     total_bytes: int = 0
     safe_bytes: int = 0
+    running_skipped_bytes: int = 0
     items: list[DeepItem] = Field(default_factory=list)
 
 
 class DeepScan(Model):
     total_deep_bytes: int
     safe_reclaimable_bytes: int
+    running_skipped_bytes: int = 0
     categories: list[DeepCategory]
 
 

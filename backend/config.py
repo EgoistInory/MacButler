@@ -5,10 +5,15 @@ import json
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 WORKSPACE_ROOT_NAMES = ("Codex", "Projects", "Developer", "Github", "Workspace", "Code", "src")
+SAFE_PROJECT_ARTIFACT_FILES = frozenset({
+    ".eslintcache", ".coverage",
+})
 SAFE_PROJECT_ARTIFACTS = frozenset({
     "dist", "build", "out", ".next", ".nuxt", ".turbo", ".parcel-cache",
     "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage", ".vite",
-})
+    "playwright-report", "test-results", "storybook-static", ".svelte-kit", ".angular",
+    ".docusaurus", ".nx", ".swc", ".tox", ".nox", ".hypothesis", "htmlcov",
+}) | SAFE_PROJECT_ARTIFACT_FILES
 CAUTION_PROJECT_ARTIFACTS = frozenset({"node_modules", ".venv", "venv", "target"})
 ALLOWED_PROJECT_ARTIFACTS = SAFE_PROJECT_ARTIFACTS | CAUTION_PROJECT_ARTIFACTS
 
@@ -89,15 +94,48 @@ class RootConfig:
             self.home / ".npm/_cacache",
             self.home / ".pnpm-store",
             self.home / ".yarn/cache",
+            self.home / ".bun/install/cache",
             self.home / ".cache",
+            self.home / ".local/share/uv",
             self.home / ".codex/cache",
             self.home / ".codex/worktrees",
             self.home / ".codex/generated_images",
             self.home / ".codex/shell_snapshots",
             self.home / ".codex/computer-use",
+            self.home / ".gemini/antigravity/brain",
+            self.home / ".antigravity-ide/extensions",
+            self.home / ".claude/projects",
+            self.home / ".claude/debug",
+            self.home / ".cursor/extensions",
+            self.home / ".cursor/logs",
+            self.home / ".windsurf/extensions",
+            self.home / ".windsurf/logs",
+            self.home / ".trae/extensions",
+            self.home / ".trae/logs",
+            self.home / ".ollama/models",
+            self.home / ".lmstudio/models",
             self.home / ".local/share/virtualenvs",
             self.home / ".gradle/caches",
             self.home / ".cargo/registry/cache",
             self.home / "Downloads",
             self.system_library / "LaunchAgents",
+        )
+
+    @property
+    def exact_cleanup_targets(self):
+        """Specific leaf cache/model directories that are valid targets themselves (as well as their children)."""
+        return (
+            self.home / ".npm/_cacache",
+            self.home / ".pnpm-store",
+            self.home / ".yarn/cache",
+            self.home / ".bun/install/cache",
+            self.home / ".local/share/uv",
+            self.home / ".gradle/caches",
+            self.home / ".cargo/registry/cache",
+            self.home / ".claude/debug",
+            self.home / ".cursor/logs",
+            self.home / ".windsurf/logs",
+            self.home / ".trae/logs",
+            self.home / ".ollama/models",
+            self.home / ".lmstudio/models",
         )

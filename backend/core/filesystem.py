@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import subprocess
+import stat
 from xml.parsers.expat import ExpatError
 
 from backend.config import RootConfig
@@ -39,52 +39,75 @@ def children(config: RootConfig, path: Path) -> list[Path]:
         return []
 
 
-def file_size(path: Path) -> int:
-    """Logical file bytes, without following symlinks or double-counting hard links."""
-    seen = set()
-    total = 0
-    stack = [path]
+def scandir_stats(path: Path) -> tuple[int, int]:
+    """Single-pass (logical_bytes, physical_bytes) via os.scandir with hardlink dedup."""
+    try:
+        root_stat = os.lstat(path)
+    except OSError:
+        return 0, 0
+    mode = root_stat.st_mode
+    if stat.S_ISLNK(mode):
+        return 0, 0
+    if stat.S_ISREG(mode):
+        return root_stat.st_size, getattr(root_stat, "st_blocks", 0) * 512
+    if not stat.S_ISDIR(mode):
+        return 0, 0
+
+    logical = 0
+    physical = 0
+    seen: set[tuple[int, int]] = set()
+    stack = [os.fspath(path)]
     while stack:
-        entry = stack.pop()
+        current = stack.pop()
         try:
-            if entry.is_symlink():
-                continue
-            info = entry.stat()
-            identity = (info.st_dev, info.st_ino)
-            if identity in seen:
-                continue
-            seen.add(identity)
-            if entry.is_dir():
-                stack.extend(entry.iterdir())
-            elif entry.is_file():
-                total += info.st_size
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            info = entry.stat(follow_symlinks=False)
+                            if info.st_nlink > 1:
+                                identity = (info.st_dev, info.st_ino)
+                                if identity in seen:
+                                    continue
+                                seen.add(identity)
+                            logical += info.st_size
+                            physical += getattr(info, "st_blocks", 0) * 512
+                    except OSError:
+                        continue
         except OSError:
             continue
-    return total
+    return logical, physical
+
+
+def scandir_size(path: Path, physical: bool = False) -> int:
+    """Fast file/directory size via os.scandir without following symlinks or double-counting hard links."""
+    logical, phys = scandir_stats(path)
+    return phys if physical else logical
+
+
+def file_size(path: Path) -> int:
+    """Logical file bytes, without following symlinks or double-counting hard links."""
+    return scandir_size(path, physical=False)
+
+
+def fast_dir_stats(config: RootConfig, path: Path) -> tuple[int, int]:
+    """Return (logical_bytes, physical_bytes) via os.scandir; exact logical bytes for both in sandbox."""
+    if not no_symlink_path(config, path) or not path.exists():
+        return 0, 0
+    logical, physical = scandir_stats(path)
+    if config.is_sandbox:
+        return logical, logical
+    return logical, physical
 
 
 def fast_dir_size(config: RootConfig, path: Path, timeout: float = 4.0) -> int:
-    """Fast directory size via native du in production, exact logical bytes in sandbox."""
-    if not no_symlink_path(config, path) or not path.exists():
-        return 0
-    if path.is_file():
-        try:
-            return path.stat().st_size
-        except OSError:
-            return 0
-    if not config.is_sandbox:
-        try:
-            result = subprocess.run(
-                ["/usr/bin/du", "-sk", str(path)],
-                capture_output=True, text=True, timeout=timeout, check=False,
-            )
-            if result.returncode == 0 and result.stdout.strip():
-                kilobytes = int(result.stdout.strip().split()[0])
-                if kilobytes >= 0:
-                    return kilobytes * 1024
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            pass
-    return file_size(path)
+    """Fast directory logical bytes via os.scandir (avoids du -sk timeouts)."""
+    logical, _physical = fast_dir_stats(config, path)
+    return logical
 
 
 def read_app_info(config: RootConfig, app: Path) -> dict | None:

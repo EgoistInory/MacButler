@@ -26,7 +26,14 @@
     "~/.codex/packages",
     "~/.gemini/config",
     "~/.gemini/antigravity/conversations",
-    "~/.claude"
+    "~/.claude/settings.json",
+    "~/.claude/settings.local.json",
+    "~/.claude/CLAUDE.md",
+    "~/.claude/skills",
+    "~/.claude/commands",
+    "~/.claude/agents",
+    "~/.claude/plugins",
+    "~/.claude/hooks"
   ],
   "protected_bundle_prefixes": ["com.apple.", "group.com.apple."],
   "allowed_apple_cache_exceptions": [

@@ -170,3 +170,149 @@ def test_pep405_venv_active_protection_reconstruct_and_agent_temp(roots, mac, mo
 
     agent_names = {i.name for i in cats["agent_ide_caches"].items}
     assert {"shell_snapshots", "computer-use", "artifact-sessions"}.issubset(agent_names)
+
+
+def test_deep_scanner_running_skipped_bytes_and_quit_metadata(roots, mac, monkeypatch):
+    _write_sparse(roots.library / "Application Support/Google/Chrome/OptGuideOnDeviceModel/model.bin", 4 * 1024**2)
+    _write_sparse(roots.library / "Caches/com.google.antigravity/cache.bin", 2 * 1024**2)
+    _write_sparse(roots.library / "Caches/Codex/cache.bin", 1024**2)
+
+    monkeypatch.setattr(
+        "backend.core.processes.running_bundle_ids",
+        lambda config: {"com.google.chrome", "com.google.antigravity"},
+    )
+    monkeypatch.setattr(
+        "backend.core.processes.running_markers",
+        lambda config, ids: {"com.google.chrome", "google chrome", "chrome", "com.google.antigravity", "antigravity"},
+    )
+
+    scan = DeepScanner(roots).scan()
+    cats = {c.id: c for c in scan.categories}
+
+    chrome_item = next(i for i in cats["browser_ai_caches"].items if i.name == "OptGuideOnDeviceModel")
+    assert chrome_item.is_running_skipped is True
+    assert chrome_item.quit_bundle_id == "com.google.chrome"
+    assert chrome_item.quit_app_name == "Google Chrome"
+    assert chrome_item.physical_bytes == chrome_item.size_bytes == 4 * 1024**2
+    assert cats["browser_ai_caches"].running_skipped_bytes == 4 * 1024**2
+    assert cats["browser_ai_caches"].total_bytes == 0
+
+    agy_item = next(i for i in cats["agent_ide_caches"].items if i.name == "com.google.antigravity")
+    assert agy_item.is_running_skipped is True
+    assert agy_item.quit_bundle_id == "com.google.antigravity"
+    assert agy_item.quit_app_name == "Antigravity"
+
+    codex_item = next(i for i in cats["agent_ide_caches"].items if i.name == "Codex")
+    assert codex_item.is_running_skipped is False
+    assert codex_item.quit_bundle_id == ""
+    assert codex_item.quit_app_name == ""
+
+    assert cats["agent_ide_caches"].running_skipped_bytes == 2 * 1024**2
+    assert cats["agent_ide_caches"].total_bytes == 1024**2
+    assert scan.running_skipped_bytes == 6 * 1024**2
+    assert scan.total_deep_bytes == 1024**2
+
+
+def test_multi_agent_full_stack_rules_and_symlinked_venvs(roots, mac):
+    # Real-like .venv with python symlink + site-packages/messages subdir
+    venv = roots.home / "Codex/ml-app/.venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    (venv / "bin/python").symlink_to("/usr/bin/python3")
+    _write_sparse(venv / "lib/site-packages/anthropic/types/messages/data.bin", 2 * 1024**2)
+
+    # uv cache with .git marker file and nested messages module
+    _write_sparse(roots.home / ".cache/uv/archive-v0/abc/langchain/messages/pkg.whl", 2 * 1024**2)
+    (roots.home / ".cache/uv/sdists-v9").mkdir(parents=True, exist_ok=True)
+    (roots.home / ".cache/uv/sdists-v9/.git").write_text("")
+
+    # codex-runtimes with newer dotfile .locks must still protect codex-primary-runtime
+    _write_sparse(roots.home / ".cache/codex-runtimes/codex-primary-runtime/bin", 2 * 1024**2, age_days=5)
+    (roots.home / ".cache/codex-runtimes/.locks").mkdir(parents=True, exist_ok=True)
+
+    # codex worktree with real .git pointer file
+    wt = roots.home / ".codex/worktrees/feat-x"
+    wt.mkdir(parents=True)
+    (wt / ".git").write_text("gitdir: /repo/.git/worktrees/feat-x\n")
+    _write_sparse(wt / "artifact.bin", 2 * 1024**2)
+
+    # Duplicate Antigravity IDE extensions: keep latest, flag older, ignore unique extension
+    _write_sparse(roots.home / ".antigravity-ide/extensions/ms-python.python-2025.1.0/ext.js", 2 * 1024**2, age_days=20)
+    _write_sparse(roots.home / ".antigravity-ide/extensions/ms-python.python-2026.2.0-darwin-arm64/ext.js", 2 * 1024**2, age_days=1)
+    _write_sparse(roots.home / ".antigravity-ide/extensions/golang.go-0.56.1/ext.js", 2 * 1024**2, age_days=10)
+
+    # Antigravity brain (keep latest 3, oldest cleanable) vs protected conversations/config
+    for idx in range(4):
+        _write_sparse(roots.home / f".gemini/antigravity/brain/conv-{idx}/.system_generated/messages/m.json", 1024**2, age_days=10 - idx)
+    _write_sparse(roots.home / ".gemini/antigravity/conversations/keep.pb", 1024**2)
+
+    # Claude projects logs & debug vs protected settings/skills
+    _write_sparse(roots.home / ".claude/projects/demo-proj/session.jsonl", 1024**2)
+    _write_sparse(roots.home / ".claude/debug/trace.log", 1024**2)
+    (roots.home / ".claude/settings.json").write_text("{}")
+
+    # Cursor/Windsurf/Trae + Ollama + full-stack caches & artifacts
+    _write_sparse(roots.library / "Application Support/Cursor/Cache/c.bin", 1024**2)
+    _write_sparse(roots.library / "Application Support/Windsurf/Code Cache/w.bin", 1024**2)
+    _write_sparse(roots.library / "Application Support/Trae/GPUCache/t.bin", 1024**2)
+    _write_sparse(roots.home / ".ollama/models/blobs/sha256-abc", 2 * 1024**2)
+    _write_sparse(roots.library / "Caches/electron/v30.zip", 2 * 1024**2)
+    _write_sparse(roots.home / ".bun/install/cache/pkg.tgz", 2 * 1024**2)
+    _write_sparse(roots.home / "Codex/web-app/playwright-report/index.html", 2 * 1024**2)
+    _write_sparse(roots.home / "Codex/web-app/.svelte-kit/out.js", 2 * 1024**2)
+    _write_sparse(roots.home / "Codex/web-app/.eslintcache", 2 * 1024**2)
+
+    scan = DeepScanner(roots).scan()
+    cats = {c.id: c for c in scan.categories}
+
+    agent_items = {i.name: i for i in cats["agent_ide_caches"].items}
+    assert agent_items["codex-primary-runtime"].is_protected_latest is True
+    assert "feat-x" in agent_items
+    assert agent_items["ms-python.python-2026.2.0-darwin-arm64"].is_protected_latest is True
+    assert agent_items["ms-python.python-2025.1.0"].is_protected_latest is False
+    assert "golang.go-0.56.1" not in agent_items
+    assert agent_items["conv-0"].is_protected_latest is False
+    assert agent_items["conv-3"].is_protected_latest is True
+    assert "demo-proj" in agent_items
+    assert ".claude / debug" in agent_items
+    assert "Cursor / Cache" in agent_items
+    assert "Windsurf / Code Cache" in agent_items
+    assert "Trae / GPUCache" in agent_items
+    assert ".ollama / models" in agent_items
+
+    sys_dev_paths = {i.path for i in cats["system_dev_caches"].items}
+    assert str((roots.home / ".cache/uv").resolve()) in sys_dev_paths
+    assert str((roots.library / "Caches/electron").resolve()) in sys_dev_paths
+    assert str((roots.home / ".bun/install/cache").resolve()) in sys_dev_paths
+
+    artifacts = {i.name: i for i in cats["project_artifacts"].items}
+    assert "ml-app/.venv" in artifacts
+    assert "web-app/playwright-report" in artifacts
+    assert "web-app/.svelte-kit" in artifacts
+    assert "web-app/.eslintcache" in artifacts
+
+    # Protected paths still strictly rejected
+    deleter = SafeDeleter(roots)
+    blocked = deleter.execute([
+        str(roots.home / ".gemini/antigravity/conversations"),
+        str(roots.home / ".claude/settings.json"),
+    ], dry_run=False)
+    assert not blocked.deleted_paths
+    assert len(blocked.rejected_paths) == 2
+
+
+def test_scandir_size_hardlink_dedup_and_fast_dir_stats(roots, mac):
+    from backend.core.filesystem import fast_dir_stats, scandir_size
+
+    folder = roots.library / "Caches/hardlink-test"
+    folder.mkdir(parents=True)
+    first = folder / "a.bin"
+    first.write_bytes(b"x" * 4096)
+    os.link(first, folder / "b.bin")
+    (folder / "sym.bin").symlink_to(first)
+
+    assert scandir_size(folder, physical=False) == 4096
+    logical, physical = fast_dir_stats(roots, folder)
+    assert logical == 4096
+    assert physical == 4096
+

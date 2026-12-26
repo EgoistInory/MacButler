@@ -3,12 +3,27 @@ from pathlib import Path
 
 import send2trash
 
-from backend.config import ALLOWED_PROJECT_ARTIFACTS, RootConfig
+from backend.config import ALLOWED_PROJECT_ARTIFACTS, SAFE_PROJECT_ARTIFACT_FILES, RootConfig
 from backend.core import processes
 from backend.core.filesystem import file_size, no_symlink_path, read_app_info, within
 from backend.schemas import CleanupResult, DeleteMode, DeletedPath, RejectedPath
 
 ALLOWED_CODEX_SUBDIRS = frozenset({"cache", "generated_images", "shell_snapshots", "computer-use"})
+_AGENT_ROOT_NAMES = frozenset({".codex", ".gemini", ".claude", ".cursor", ".windsurf", ".trae"})
+_HOME_SENSITIVE_NAMES = ("Documents", "Desktop", "Pictures", "Movies", "Music", ".ssh", ".gnupg", ".aws", ".kube")
+_DANGEROUS_HOST_SYMLINK_ROOTS = tuple(
+    dict.fromkeys(
+        p
+        for raw in ("/System", "/etc", "/private/etc", "/var/db", "/private/var/db", "/Library/Apple", "/bin", "/sbin")
+        for p in (Path(raw), Path(raw).resolve())
+    )
+)
+_SAFE_RUNTIME_SYMLINK_PREFIXES = (
+    Path("/Library/Frameworks"),
+    Path("/Library/Developer/CommandLineTools"),
+    Path("/opt/homebrew"),
+    Path("/usr/local"),
+)
 
 
 class SafeDeleter:
@@ -20,6 +35,45 @@ class SafeDeleter:
         self._exceptions = [self.config.expand(value) for value in self.rules["allowed_apple_cache_exceptions"]]
         self._forbidden = [self.config.expand(item).resolve() for item in self.rules["forbidden_prefixes"]]
         self._protected_agent = [self.config.expand(item).resolve() for item in self.rules.get("protected_agent_paths", [])]
+        self._config_usr = self.config.expand("/usr").resolve()
+        self._codex_root = (self.config.home / ".codex").resolve()
+        self._codex_worktrees_root = (self.config.home / ".codex/worktrees").resolve()
+        self._uv_cache_root = (self.config.home / ".cache/uv").resolve()
+        self._agent_roots = tuple((self.config.home / name).resolve() for name in _AGENT_ROOT_NAMES)
+        self._real_home_sensitive = tuple((Path.home().resolve() / name) for name in _HOME_SENSITIVE_NAMES)
+        self._symlink_tolerant_roots = tuple(
+            p.resolve()
+            for p in (
+                self.config.home / ".cache",
+                self.config.home / ".local/share/uv",
+                self.config.home / ".local/share/virtualenvs",
+                self.config.home / ".pnpm-store",
+                self.config.home / ".yarn",
+                self.config.home / ".npm",
+                self.config.home / ".bun",
+                self.config.home / ".codex/worktrees",
+                self.config.home / ".codex/cache",
+                self.config.home / ".gradle",
+                self.config.home / ".cargo",
+                self.config.home / ".antigravity-ide/extensions",
+                self.config.home / ".cursor/extensions",
+                self.config.home / ".windsurf/extensions",
+                self.config.home / ".trae/extensions",
+                self.config.home / ".ollama/models",
+                self.config.home / ".lmstudio/models",
+                self.config.library / "Caches/Homebrew",
+                self.config.library / "Caches/ms-playwright",
+                self.config.library / "Caches/pip",
+                self.config.library / "Caches/node",
+                self.config.library / "Caches/electron",
+                self.config.library / "Caches/node-gyp",
+                self.config.library / "Caches/go-build",
+                self.config.library / "Caches/CocoaPods",
+                self.config.library / "Caches/org.swift.swiftpm",
+                self.config.library / "Developer/Xcode",
+                self.config.library / "Developer/CoreSimulator",
+            )
+        )
 
     def is_protected_name(self, path: Path) -> bool:
         allow_apple = any(within(path, exception) for exception in self._exceptions)
@@ -40,9 +94,13 @@ class SafeDeleter:
         return False
 
     def _is_allowed_project_artifact(self, resolved: Path) -> bool:
-        if not resolved.is_dir():
+        is_file = resolved.is_file()
+        if is_file:
+            if resolved.name not in SAFE_PROJECT_ARTIFACT_FILES:
+                return False
+        elif not resolved.is_dir():
             return False
-        is_pep405_venv = (resolved / "pyvenv.cfg").is_file()
+        is_pep405_venv = (not is_file) and (resolved / "pyvenv.cfg").is_file()
         # Allow standalone PEP 405 virtual environments directly under home (e.g. ~/.agent-reach-venv)
         # or under ~/.local/share/virtualenvs.
         if is_pep405_venv and resolved.parent == self.config.home and "venv" in resolved.name.casefold():
@@ -63,24 +121,83 @@ class SafeDeleter:
         return False
 
     def _is_allowed_codex_target(self, resolved: Path) -> bool:
-        codex_root = (self.config.home / ".codex").resolve()
-        if not resolved.is_relative_to(codex_root) or resolved == codex_root:
+        if not resolved.is_relative_to(self._codex_root) or resolved == self._codex_root:
             return False
-        rel = resolved.relative_to(codex_root)
+        rel = resolved.relative_to(self._codex_root)
         if rel.parts[0] in ALLOWED_CODEX_SUBDIRS:
             return True
         if rel.parts[0] == "worktrees" and len(rel.parts) >= 2:
             return True
         return False
 
-    def validate(
-        self,
-        value: str,
-        *,
-        running: set[str] | None = None,
-        markers: set[str] | None = None,
-        active_envs: set[Path] | None = None,
-    ) -> Path:
+    def _is_codex_worktree(self, resolved: Path) -> bool:
+        return resolved != self._codex_worktrees_root and resolved.is_relative_to(self._codex_worktrees_root)
+
+    def _is_under_agent_root(self, resolved: Path) -> bool:
+        return any(within(resolved, root) for root in self._agent_roots)
+
+    def _is_symlink_tolerant_target(self, resolved: Path) -> bool:
+        if (resolved / "pyvenv.cfg").is_file():
+            return True
+        if resolved.name in {"node_modules", ".venv", "venv"}:
+            return True
+        if any(within(resolved, root) for root in self._symlink_tolerant_roots):
+            return True
+        return self._is_allowed_project_artifact(resolved)
+
+    def _is_dangerous_symlink_target(self, target: Path) -> bool:
+        if target in {
+            Path("/"),
+            self.config.root,
+            self.config.home,
+            self.config.library,
+            self.config.applications,
+            self.config.user_applications,
+        }:
+            return True
+        if any(within(target, root) for root in _DANGEROUS_HOST_SYMLINK_ROOTS):
+            return True
+        for prefix in self._forbidden:
+            if prefix == self._config_usr:
+                if within(target, self._config_usr):
+                    if not (
+                        within(target, self._config_usr / "local")
+                        or (target.parent == self._config_usr / "bin" and target.name.casefold().startswith("python"))
+                    ):
+                        return True
+            elif within(target, prefix):
+                return True
+        host_usr = Path("/usr")
+        if within(target, host_usr):
+            if not (
+                within(target, Path("/usr/local"))
+                or (target.parent == Path("/usr/bin") and target.name.casefold().startswith("python"))
+            ):
+                return True
+        if any(within(target, agent_prefix) for agent_prefix in self._protected_agent):
+            return True
+        if any(within(target, sensitive) for sensitive in self._real_home_sensitive):
+            return True
+        return False
+
+    def _is_safe_internal_symlink(self, child: Path, resolved: Path, symlink_tolerant: bool) -> bool:
+        try:
+            target = child.resolve(strict=False)
+        except (OSError, RuntimeError):
+            return False
+        if within(target, resolved):
+            return True
+        if self._is_dangerous_symlink_target(target):
+            return False
+        if symlink_tolerant:
+            return True
+        if any(within(target, prefix) for prefix in _SAFE_RUNTIME_SYMLINK_PREFIXES):
+            return True
+        if target.parent == Path("/usr/bin") and target.name.casefold().startswith("python"):
+            return True
+        return False
+
+    def _validate_target_path(self, value: str) -> tuple[Path, str]:
         raw = Path(value)
         if not raw.is_absolute() or ".." in raw.parts:
             raise ValueError("只接受不含路径穿越的绝对路径")
@@ -93,6 +210,8 @@ class SafeDeleter:
         for agent_prefix in self._protected_agent:
             if within(resolved, agent_prefix):
                 raise ValueError("受保护的 AI Agent 对话、数据库或配置路径")
+        if resolved.suffix.casefold() in {".sqlite", ".sqlite3"}:
+            raise ValueError("受保护的数据库文件")
         if self.is_protected_name(resolved):
             raise ValueError("受保护的系统标识符或目录")
         app = None
@@ -112,15 +231,129 @@ class SafeDeleter:
                 raise ValueError("Apple 系统应用受保护")
         else:
             in_standard_scope = any(resolved != scope and resolved.is_relative_to(scope) for scope in self.config.cleanup_scopes)
-            if resolved.is_relative_to(self.config.home / ".codex"):
+            in_exact_target = any(within(resolved, target) for target in self.config.exact_cleanup_targets)
+            if resolved.is_relative_to(self._codex_root):
                 if not self._is_allowed_codex_target(resolved):
                     raise ValueError("仅允许清理 Codex 缓存、临时图像或独立 worktree 目录")
-            elif not in_standard_scope and not self._is_allowed_project_artifact(resolved):
+            elif not in_standard_scope and not in_exact_target and not self._is_allowed_project_artifact(resolved):
                 raise ValueError("不在允许清理的范围内，或选择了整个资料目录")
             if resolved.is_relative_to(self.config.home / "Downloads"):
                 if resolved.parent != self.config.home / "Downloads" or resolved.suffix.casefold() not in {".dmg", ".pkg", ".iso"} or not resolved.is_file():
                     raise ValueError("下载目录仅允许清理安装包文件")
             bundle_id = ""
+        return resolved, bundle_id
+
+    def _walk_descendants(
+        self,
+        resolved: Path,
+        *,
+        markers: set[str],
+        raise_on_running: bool,
+        measure: bool,
+    ) -> tuple[bool, int, int]:
+        allow_apple = any(within(resolved, exception) for exception in self._exceptions)
+        in_library_scope = within(resolved, self.config.library) or within(resolved, self.config.system_library)
+        symlink_tolerant = self._is_symlink_tolerant_target(resolved)
+        is_codex_worktree = self._is_codex_worktree(resolved)
+        allow_git_pointer_file = is_codex_worktree or within(resolved, self._uv_cache_root)
+        protect_sqlite = self._is_under_agent_root(resolved) and not is_codex_worktree
+        # Only match bundle-ID markers on nested descendants to avoid false positives
+        # (e.g. an Electron CachedData file named "chrome" inside Cursor when Chrome is running).
+        descendant_markers = {m for m in markers if "." in m}
+
+        running_matched = False
+        logical = 0
+        physical = 0
+        seen: set[tuple[int, int]] = set()
+        stack = [os.fspath(resolved)]
+
+        while stack:
+            current = stack.pop()
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    name = entry.name
+                    lowered = name.casefold()
+                    is_sym = entry.is_symlink()
+                    if is_sym:
+                        if not self._is_safe_internal_symlink(Path(entry.path), resolved, symlink_tolerant):
+                            raise ValueError("目录内包含越界软链接")
+                    if lowered == ".git":
+                        if not (allow_git_pointer_file and not is_sym and entry.is_file(follow_symlinks=False)):
+                            raise ValueError("目录内包含受保护内容")
+                    elif in_library_scope and self._is_protected_part(name, allow_apple):
+                        raise ValueError("目录内包含受保护内容")
+                    if protect_sqlite and not is_sym and (lowered.endswith(".sqlite") or lowered.endswith(".sqlite3")):
+                        raise ValueError("目录内包含受保护的数据库文件")
+                    if descendant_markers and processes.name_matches_running(name, descendant_markers):
+                        if raise_on_running:
+                            raise ValueError("目录内包含运行中应用的资料")
+                        running_matched = True
+                    if is_sym:
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(entry.path)
+                    elif measure and entry.is_file(follow_symlinks=False):
+                        info = entry.stat(follow_symlinks=False)
+                        if info.st_nlink > 1:
+                            identity = (info.st_dev, info.st_ino)
+                            if identity in seen:
+                                continue
+                            seen.add(identity)
+                        logical += info.st_size
+                        physical += getattr(info, "st_blocks", 0) * 512
+
+        if self.config.is_sandbox:
+            physical = logical
+        return running_matched, logical, physical
+
+    def inspect_and_measure(
+        self,
+        value: str,
+        *,
+        running: set[str] | None = None,
+        markers: set[str] | None = None,
+        active_envs: set[Path] | None = None,
+    ) -> tuple[Path, bool, int, int]:
+        """Single-pass validation + running-state check + (logical_bytes, physical_bytes) measurement."""
+        resolved, bundle_id = self._validate_target_path(value)
+        if running is None:
+            is_running_skipped = True
+            resolved_markers: set[str] = set()
+        else:
+            resolved_markers = processes.running_markers(self.config, running) if markers is None else markers
+            resolved_envs = processes.running_env_roots(self.config) if active_envs is None else active_envs
+            is_running_skipped = bool(
+                (bundle_id and bundle_id in running)
+                or processes.path_matches_running(resolved, resolved_markers)
+                or processes.path_matches_active_env(resolved, resolved_envs)
+            )
+
+        if resolved.is_file():
+            info = resolved.lstat()
+            logical = info.st_size
+            physical = logical if self.config.is_sandbox else getattr(info, "st_blocks", 0) * 512
+            return resolved, is_running_skipped, logical, physical
+
+        if resolved.is_dir():
+            descendant_running, logical, physical = self._walk_descendants(
+                resolved,
+                markers=resolved_markers,
+                raise_on_running=False,
+                measure=True,
+            )
+            return resolved, (is_running_skipped or descendant_running), logical, physical
+
+        return resolved, is_running_skipped, 0, 0
+
+    def validate(
+        self,
+        value: str,
+        *,
+        running: set[str] | None = None,
+        markers: set[str] | None = None,
+        active_envs: set[Path] | None = None,
+    ) -> Path:
+        resolved, bundle_id = self._validate_target_path(value)
         running = processes.running_bundle_ids(self.config) if running is None else running
         markers = processes.running_markers(self.config, running) if markers is None else markers
         active_envs = processes.running_env_roots(self.config) if active_envs is None else active_envs
@@ -130,26 +363,11 @@ class SafeDeleter:
             raise ValueError("虚拟环境或依赖目录正被运行中的进程使用，请先停止相关终端或服务")
         # Check descendants too: moving a parent must not bypass protection or hide an escaping symlink.
         if resolved.is_dir():
-            allow_apple = any(within(resolved, exception) for exception in self._exceptions)
-
-            def denied(error):
-                raise error
-
-            for directory, dirs, files in os.walk(resolved, followlinks=False, onerror=denied):
-                for name in dirs + files:
-                    child = Path(directory) / name
-                    if child.is_symlink():
-                        target = child.resolve(strict=True)
-                        if not within(target, resolved):
-                            raise ValueError("目录内包含越界软链接")
-                    if self._is_protected_part(name, allow_apple):
-                        raise ValueError("目录内包含受保护内容")
-                    if processes.name_matches_running(name, markers):
-                        raise ValueError("目录内包含运行中应用的资料")
+            self._walk_descendants(resolved, markers=markers, raise_on_running=True, measure=False)
         return resolved
 
     def _permanent_delete(self, checked: Path) -> None:
-        """Delete a validated target directly without Trash, refusing symlinks or broad roots."""
+        """Delete a validated target directly without Trash, unlinking safe internal symlinks without following them."""
         resolved = checked.resolve(strict=True)
         protected_roots = {self.config.root, self.config.home, self.config.library, self.config.applications, self.config.user_applications}
         if resolved in protected_roots or not resolved.is_relative_to(self.config.root):
@@ -160,6 +378,8 @@ class SafeDeleter:
             resolved.unlink()
             return
         if resolved.is_dir():
+            symlink_tolerant = self._is_symlink_tolerant_target(resolved)
+
             def denied(error):
                 raise error
 
@@ -167,12 +387,18 @@ class SafeDeleter:
                 for name in files:
                     item = Path(directory) / name
                     if item.is_symlink():
-                        raise ValueError("检测到越界或新增软链接，已中止永久删除")
+                        if not self._is_safe_internal_symlink(item, resolved, symlink_tolerant):
+                            raise ValueError("检测到越界或新增软链接，已中止永久删除")
+                        item.unlink()
+                        continue
                     item.unlink()
                 for name in dirs:
                     sub = Path(directory) / name
                     if sub.is_symlink():
-                        raise ValueError("检测到越界或新增软链接，已中止永久删除")
+                        if not self._is_safe_internal_symlink(sub, resolved, symlink_tolerant):
+                            raise ValueError("检测到越界或新增软链接，已中止永久删除")
+                        sub.unlink()
+                        continue
                     sub.rmdir()
             resolved.rmdir()
 

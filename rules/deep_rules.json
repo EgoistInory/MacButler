@@ -3,7 +3,7 @@
     {
       "id": "agent_ide_caches",
       "name": "AI Agent 与 IDE 缓存",
-      "description": "Codex 运行时与孤立工作树、Antigravity / VS Code / Cursor 缓存与旧扩展包（保留对话、数据库与技能配置）",
+      "description": "Codex、Antigravity、Claude、Cursor、Windsurf、Trae、VS Code 与本地模型缓存（严禁触碰对话历史、数据库与技能配置）",
       "risk_level": "safe",
       "entries": [
         {
@@ -50,6 +50,67 @@
           "reason": "Codex 工具调用留下的会话产物缓存，确认无需回溯旧产物后可清理"
         },
         {
+          "path": "~/.gemini/antigravity/brain",
+          "mode": "children",
+          "risk_level": "caution",
+          "keep_latest": 3,
+          "reason": "Antigravity 历史任务脑图与临时产物（已保护最新 3 份，不影响对话历史与配置）"
+        },
+        {
+          "path": "~/.antigravity-ide/extensions",
+          "mode": "duplicate_extensions",
+          "risk_level": "safe",
+          "reason": "Antigravity IDE 同一扩展的旧版本残留副本（已自动保护最新版本）"
+        },
+        {
+          "path": "~/.claude/projects",
+          "mode": "children",
+          "risk_level": "caution",
+          "reason": "Claude Code 项目会话与工具日志目录，确认无需回溯历史记录后可清理"
+        },
+        {
+          "path": "~/.claude/debug",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Claude Code 调试日志缓存，可安全清理"
+        },
+        {
+          "path": "~/.cursor/extensions",
+          "mode": "duplicate_extensions",
+          "risk_level": "safe",
+          "reason": "Cursor 同一扩展的旧版本残留副本（已自动保护最新版本）"
+        },
+        {
+          "path": "~/.cursor/logs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Cursor 运行日志目录，可安全清理"
+        },
+        {
+          "path": "~/.windsurf/extensions",
+          "mode": "duplicate_extensions",
+          "risk_level": "safe",
+          "reason": "Windsurf 同一扩展的旧版本残留副本（已自动保护最新版本）"
+        },
+        {
+          "path": "~/.windsurf/logs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Windsurf 运行日志目录，可安全清理"
+        },
+        {
+          "path": "~/.trae/extensions",
+          "mode": "duplicate_extensions",
+          "risk_level": "safe",
+          "reason": "Trae 同一扩展的旧版本残留副本（已自动保护最新版本）"
+        },
+        {
+          "path": "~/.trae/logs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Trae 运行日志目录，可安全清理"
+        },
+        {
           "path": "~/Library/Caches/com.google.antigravity",
           "mode": "target",
           "risk_level": "safe",
@@ -86,6 +147,102 @@
           "reason": "Electron GPU 着色器缓存"
         },
         {
+          "path": "~/Library/Application Support/Antigravity IDE/Code Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Antigravity IDE JS/WASM 编译代码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Cursor/Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Cursor 磁盘缓存，重启后自动重建"
+        },
+        {
+          "path": "~/Library/Application Support/Cursor/CachedData",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Cursor V8 字节码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Cursor/CachedExtensionVSIXs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Cursor 扩展包下载缓存，不影响已安装扩展"
+        },
+        {
+          "path": "~/Library/Application Support/Cursor/GPUCache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Cursor GPU 着色器缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Cursor/Code Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Cursor JS/WASM 编译代码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Windsurf/Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Windsurf 磁盘缓存，重启后自动重建"
+        },
+        {
+          "path": "~/Library/Application Support/Windsurf/CachedData",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Windsurf V8 字节码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Windsurf/CachedExtensionVSIXs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Windsurf 扩展包下载缓存，不影响已安装扩展"
+        },
+        {
+          "path": "~/Library/Application Support/Windsurf/GPUCache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Windsurf GPU 着色器缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Windsurf/Code Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Windsurf JS/WASM 编译代码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Trae/Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Trae 磁盘缓存，重启后自动重建"
+        },
+        {
+          "path": "~/Library/Application Support/Trae/CachedData",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Trae V8 字节码缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Trae/CachedExtensionVSIXs",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Trae 扩展包下载缓存，不影响已安装扩展"
+        },
+        {
+          "path": "~/Library/Application Support/Trae/GPUCache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Trae GPU 着色器缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Trae/Code Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Trae JS/WASM 编译代码缓存"
+        },
+        {
           "path": "~/Library/Application Support/Code/CachedExtensionVSIXs",
           "mode": "target",
           "risk_level": "safe",
@@ -104,10 +261,22 @@
           "reason": "VS Code 字节码缓存"
         },
         {
+          "path": "~/Library/Application Support/Code/Code Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "VS Code JS/WASM 编译代码缓存"
+        },
+        {
           "path": "~/Library/Application Support/Codex/Cache",
           "mode": "target",
           "risk_level": "safe",
           "reason": "Codex 桌面端 Web 缓存"
+        },
+        {
+          "path": "~/Library/Application Support/Codex/Code Cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Codex 桌面端 JS/WASM 编译代码缓存"
         },
         {
           "path": "~/Library/Application Support/Codex/GraphiteDawnCache",
@@ -120,6 +289,18 @@
           "mode": "target",
           "risk_level": "safe",
           "reason": "Chromium 组件下载缓存"
+        },
+        {
+          "path": "~/.ollama/models",
+          "mode": "target",
+          "risk_level": "caution",
+          "reason": "Ollama 本地大语言模型权重文件，删除后需重新 pull 下载"
+        },
+        {
+          "path": "~/.lmstudio/models",
+          "mode": "children",
+          "risk_level": "caution",
+          "reason": "LM Studio 本地大模型目录，确认不再使用后可按模型目录清理"
         }
       ]
     },
@@ -176,18 +357,23 @@
     {
       "id": "project_artifacts",
       "name": "项目构建产物与中间包",
-      "description": "开发工作区中的 dist / out / build / node_modules / .venv / __pycache__ / target（严禁触碰源码与 .git）",
+      "description": "开发工作区中的 dist / out / build / node_modules / .venv / __pycache__ / 测试报告与构建缓存（严禁触碰源码与 .git）",
       "risk_level": "caution",
       "workspace_roots": ["~/Codex", "~/Projects", "~/Developer", "~/Github", "~/Workspace", "~/Code", "~/src"],
       "minimum_size_bytes": 1048576,
       "max_depth": 3,
-      "safe_artifact_names": ["dist", "build", "out", ".next", ".nuxt", ".turbo", ".parcel-cache", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage", ".vite"],
+      "safe_artifact_names": [
+        "dist", "build", "out", ".next", ".nuxt", ".turbo", ".parcel-cache",
+        "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "coverage", ".vite",
+        "playwright-report", "test-results", "storybook-static", ".svelte-kit", ".angular",
+        ".docusaurus", ".nx", ".swc", ".eslintcache", ".tox", ".nox", ".hypothesis", "htmlcov", ".coverage"
+      ],
       "caution_artifact_names": ["node_modules", ".venv", "venv", "target"]
     },
     {
       "id": "system_dev_caches",
       "name": "开发运行时与归档缓存",
-      "description": "Xcode 归档与设备符号、Gradle / Cargo / Torch / Playwright / Homebrew 下载包",
+      "description": "Xcode 归档与设备符号、uv / bun / Electron / Go / CocoaPods / SwiftPM / Gradle / Cargo / Torch / Homebrew 缓存",
       "risk_level": "caution",
       "entries": [
         {
@@ -201,6 +387,72 @@
           "mode": "children",
           "risk_level": "safe",
           "reason": "真机调试符号文件，再次连接设备时 Xcode 会自动重建"
+        },
+        {
+          "path": "~/.cache/uv",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "uv Python 包下载与 wheel 构建缓存，可安全清理并按需重建"
+        },
+        {
+          "path": "~/.local/share/uv",
+          "mode": "target",
+          "risk_level": "caution",
+          "reason": "uv 托管的 Python 解释器与工具链目录，清理后下次使用会自动重新下载"
+        },
+        {
+          "path": "~/.bun/install/cache",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Bun 全局包安装缓存，可安全清理"
+        },
+        {
+          "path": "~/Library/Caches/electron",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Electron 二进制发行包下载缓存"
+        },
+        {
+          "path": "~/Library/Caches/node-gyp",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "node-gyp 原生扩展头文件与编译缓存"
+        },
+        {
+          "path": "~/.cache/pre-commit",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "pre-commit 钩子虚拟环境缓存，下次提交时自动重建"
+        },
+        {
+          "path": "~/.cache/ruff",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Ruff Linter/Formatter 全局缓存"
+        },
+        {
+          "path": "~/.cache/mypy",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Mypy 类型检查缓存"
+        },
+        {
+          "path": "~/Library/Caches/go-build",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Go 编译增量构建缓存，可安全清理并自动重建"
+        },
+        {
+          "path": "~/Library/Caches/CocoaPods",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "CocoaPods 依赖下载缓存"
+        },
+        {
+          "path": "~/Library/Caches/org.swift.swiftpm",
+          "mode": "target",
+          "risk_level": "safe",
+          "reason": "Swift Package Manager 依赖仓库缓存"
         },
         {
           "path": "~/.cache/torch",
