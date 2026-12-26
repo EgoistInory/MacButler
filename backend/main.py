@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.api.extended_routes import create_extended_router
 from backend.api.routes import create_router
 from backend.config import PROJECT_ROOT, RootConfig
 
@@ -48,6 +49,7 @@ def create_app(config: RootConfig, token: str | None = None) -> FastAPI:
         return JSONResponse({"detail": "访问受限，请检查完全磁盘访问权限或稍后重试。"}, status_code=403)
 
     app.include_router(create_router(config, token))
+    app.include_router(create_extended_router(config))
     dist = PROJECT_ROOT / "frontend/dist"
     if (dist / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
