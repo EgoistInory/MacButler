@@ -1,22 +1,48 @@
 # MacButler
 
-本地运行的 macOS 维护工具：垃圾扫描、应用深度卸载、疑似残留检查与 Homebrew Cask 管理。Python/FastAPI 提供核心，React 18/TypeScript 提供界面，pywebview 包装原生窗口。
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 
-## 启动
+> 本地运行、开源、**默认可恢复**的 macOS 维护工具，专为长期不关机、同时运行多个 AI Agent（Codex、Antigravity、Claude Code、Cursor 等）与多技术栈项目的开发者设计。
+> A local-first, open-source macOS cleaner for developers who run AI coding agents and many project toolchains.
 
-已安装依赖且完成构建时，在项目根目录运行：
+Python/FastAPI 提供扫描与安全核心，React 18 + TypeScript 提供界面，pywebview 包装原生窗口，也可打包为签名的 `MacButler.app`。所有扫描与文件处理均在本机完成，不联网、不上传。
+
+## 功能
+
+| 模块 | 说明 |
+| --- | --- |
+| 系统概览 / 智能体检 | 空间分布条、系统数据来源诊断、0–100 健康分与一键安全预览 |
+| 垃圾清理 | 应用缓存、日志与崩溃报告、Xcode 编译缓存、开发包缓存（uv / pip / npm / pnpm / yarn / Playwright 等）、过期安装包 |
+| 深度清理 | AI Agent 与 IDE 缓存（Codex、Antigravity、VS Code、Cursor 等，保留最新运行时与最新版扩展）、浏览器端侧模型缓存、项目构建产物（`dist` / `.next` / `node_modules` / `__pycache__` / `target` 等）、Python 虚拟环境（按 `pyvenv.cfg` 识别，标注冷热与是否可重建） |
+| 空间透镜 | 按目录逐层下钻的空间占比、大文件查找、三段式 SHA-256 重复文件检测 |
+| 应用卸载 / 残留猎手 | 按 BundleID 精确匹配关联文件；比对已安装应用找出疑似历史残留 |
+| 系统维护 | LaunchAgents 启动项查看与用户态开关、维护命令工具箱（仅展示可复制命令） |
+| 软件管家 | Homebrew Cask 与命令行工具（Formulae）管理，`brew cleanup` 预览 |
+
+另有：深浅双主题、`⌘K` 命令面板、运行中应用的「退出应用并重扫」（AppleScript 优雅退出，不强杀）。
+
+## 安全设计
+
+MacButler 的首要目标是**不误删**：
+
+- 默认只预览；执行前必须勾选确认，且需本次会话令牌和 120 秒内、未变化的预览指纹（预览模式与执行模式必须一致）。
+- 默认移入废纸篓（`send2trash`）。可显式选择「永久删除」，该模式有独立警示与二次勾选，且不跟随任何软链接。
+- 执行前解析绝对路径，拒绝路径穿越、指向系统/个人资料目录的软链接、Apple 标识符和运行中应用资料；不能选择整个 `Library`、`Caches`、`Downloads` 等根目录。
+- 硬保护：`~/Documents`、`~/Desktop`、`~/.ssh`、`~/.codex/sessions`、对话数据库（`*.sqlite`）、`~/.codex/skills`、`~/.gemini/config`、项目源码与 `.git` 目录均不可清理。
+- 正被运行中进程占用的 Python 虚拟环境与 `node_modules` 自动保护。
+- 服务只监听 `127.0.0.1`，拒绝外部 Host 与跨来源请求。
+- 不使用 `sudo`，不修改 TCC 权限，不自动安装 Homebrew。
+- 显示的是文件逻辑体积（部分页面同时给出 APFS 物理占用）。移入废纸篓不会立即回收空间，清空废纸篓或使用永久删除才会。
+
+## 快速开始
+
+需要 macOS、Python 3.11+、Node.js 22.12+ 与 npm。
 
 ```sh
-.venv/bin/python run_app.py
-```
-
-也可以双击 `start.command`，或执行 `.venv/bin/python scripts/build_macos_app.py` 生成签名版 `dist/MacButler.app`（用于独立加入 macOS 完全磁盘访问权限并双击启动）。默认打开原生窗口；窗口初始化失败时回退到系统浏览器。使用 `--browser` 直接打开浏览器，`--no-open` 仅运行服务。默认端口为 8765，`--port 0` 自动选择可用端口。服务只监听 `127.0.0.1`，在启动终端按 Ctrl-C 退出。
-
-## 首次安装与构建
-
-需要 macOS、Python 3.11+、Node.js 22.12+ 和 npm。
-
-```sh
+git clone https://github.com/EgoistInory/MacButler.git
+cd MacButler
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-input -r requirements.txt
 cd frontend
@@ -28,45 +54,66 @@ cd ..
 
 `requirements-lock.txt` 记录实际验收的 macOS ARM64 / Python 3.14.5 环境，`frontend/package-lock.json` 固定前端依赖。其他 Python 版本优先使用 `requirements.txt` 解析兼容版本。无需安装 Homebrew 即可使用其他模块。
 
-## 清理行为
+启动参数：`--browser` 用系统浏览器打开，`--no-open` 仅运行服务，`--port 0` 自动选择端口（默认 8765）。也可双击 `start.command`。
 
-- 默认只预览。界面要求勾选确认后才执行普通清理，普通清理只使用 `send2trash` 移入废纸篓。
-- 执行前解析并核对绝对路径，拒绝穿越、越界软链接、保护目录、Apple 标识符和运行中应用资料。不能选择整个 Library、Caches、Downloads 等资料根目录。
-- API 的执行请求需要本次会话令牌和 120 秒内的未变化预览；文件发生变化时必须重新预览。服务拒绝外部 Host 与跨来源请求。
-- 同名应用的共享资料、重复 BundleID 的关联资料、共享容器默认不勾选。重复 BundleID 按所选应用的具体路径定位。BOM 安装记录仅供核对，不能扩大删除范围。
-- 残留结果只是 BundleID 比对线索。软件可能安装在其他位置或共用资料，必须自行核对路径。
-- 显示的是文件逻辑体积。移入废纸篓不会立即回收空间，压缩、稀疏文件及 APFS 克隆也会影响实际空间。
+## 完全磁盘访问权限（FDA）
 
-Homebrew 安装、升级、卸载是独立的软件包流程，逐次显示确切命令并要求确认。**Homebrew 卸载可能执行软件卸载脚本或直接删除文件，不能保证从废纸篓恢复。** MacButler 不使用 sudo，不自动安装 Homebrew，也不在测试中修改实际软件。
+macOS 的权限列表无法直接添加 `.py` 脚本。生成独立的签名应用包后即可授权：
 
-## 权限
+```sh
+.venv/bin/python scripts/build_macos_app.py
+open -R dist/MacButler.app
+```
 
-“完全磁盘访问权限”使用已有受 TCC 保护文件的只读探测，无法作为系统授权的权威查询。无法确认时显示提示，读取不到的目录会跳过。可用界面按钮打开系统设置；手动授予实际运行的应用或终端后重启 MacButler。程序不会自动授予或修改 TCC 权限。
+在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中添加 `dist/MacButler.app`，之后用它启动。界面顶部的权限横幅也提供「打包 MacButler.app」「定位」「前往设置」按钮。
 
-## 验证与安全沙盒
+`MacButler.app` 是本地 ad-hoc 签名的轻量启动器：它内嵌调用本机已安装的 Python 与项目 `.venv`，**不是**可分发的独立安装包，未经公证。移动项目目录或重建虚拟环境后，请重新运行上述打包命令。
+
+权限探测只是对受 TCC 保护文件的只读尝试，不是权威查询；无法确认时会提示，读取不到的目录会跳过。
+
+## 验证与测试
 
 ```sh
 .venv/bin/pytest tests/ -v
-cd frontend
-npm run build
-npm run test:ui
-cd ..
+cd frontend && npm run build && npm run test:ui && cd ..
 .venv/bin/python scripts/smoke_launcher.py
 .venv/bin/python scripts/smoke_launcher_lifecycle.py
 ```
 
-pytest 全部通过 `tmp_path` 注入 `RootConfig`。测试防护禁止扫描宿主机 `/Applications`、`~/Library`、`/Library`，并拦截真实进程列表、系统命令和废纸篓调用。删除闭环是在临时目录里移动夹具。
+- pytest 全部通过 `tmp_path` 注入 `RootConfig`；测试防护禁止扫描宿主机 `/Applications`、`~/Library`、`/Library`，并拦截真实进程列表、系统命令和废纸篓调用。
+- UI 测试使用本机已安装的 Google Chrome 无头模式、临时浏览器配置与三个临时沙盒后端（8877/8878/8879），Homebrew 完全模拟；运行前需已构建 `frontend/dist` 且端口空闲。截图与结果默认保存在 `/private/tmp/macbutler-acceptance`，可用 `MACBUTLER_QA_DIR` 修改。
+- 只读演示：`.venv/bin/python scripts/sandbox_server.py --port 8876`（加 `--with-brew` 启用模拟软件包）。页面始终标注「沙盒演示」，不访问真实应用、Library 或 brew。
 
-`smoke_launcher_lifecycle.py` 不打开 GUI，只替代窗口和浏览器入口，保留真实临时沙盒、HTTP 服务和关闭流程。它覆盖原生窗口返回、创建/启动失败后的浏览器回退、主动浏览器模式、浏览器不可用提示，并检查退出后线程及端口释放；不证明 Cocoa/WebKit 可见绘制或实际 TCC 授权。
+验收证据与验证边界见 [docs/verification.md](docs/verification.md)，视觉规范见 [DESIGN.md](DESIGN.md) 与 `docs/design/`。
 
-UI 测试使用安装在标准位置的 Google Chrome 无头模式、独立临时浏览器配置，以及三个临时沙盒后端（8877/8878/8879）。它覆盖桌面、390px 移动端及未安装 Homebrew 的降级状态；Homebrew 完全模拟。运行前需要已经构建 `frontend/dist`，端口也需空闲。截图与 JSON 结果默认保存在 `/private/tmp/macbutler-acceptance`，可通过 `MACBUTLER_QA_DIR` 改到其他临时目录。
+## 项目结构
 
-只读演示可运行：
-
-```sh
-.venv/bin/python scripts/sandbox_server.py --port 8876
+```text
+backend/        FastAPI 应用：core/（扫描器、安全删除器、进程与权限、应用打包）、api/（路由）
+frontend/       React + Vite + TypeScript 界面与 Playwright 端到端测试
+rules/          声明式规则：junk_rules / deep_rules / protected_allowlist
+scripts/        沙盒服务、启动器冒烟、MacButler.app 打包
+tests/          pytest 单元与 API 测试
+docs/           设计与验收记录
 ```
 
-加 `--with-brew` 可启用内存中的软件包夹具。沙盒服务的页面始终显示“沙盒演示”，不访问真实应用、Library 或 brew；服务退出时自动回收其临时目录。
+清理规则全部为 JSON 声明式配置，新增缓存目标通常只需修改 `rules/` 下的文件并补充测试。
 
-完整验收证据与验证边界见 `docs/verification.md`，设计参考见 `docs/design/`。用户原始方案保存在 `docs/superpowers/specs/`。
+## 局限
+
+- 仅支持 macOS（已在 Apple Silicon 上验收）；原生窗口绘制与实际 TCC 授权需在真机手动验证。
+- 残留与「疑似孤儿」只是 BundleID 比对线索，可能存在共用资料，必须自行核对路径。
+- Homebrew 卸载可能执行软件自带的卸载脚本，不能保证可从废纸篓恢复。
+- 系统级项目（APFS 快照、`/Library` 缓存等）仅提供只读诊断与可复制命令，不会自动提权执行。
+
+## 贡献
+
+欢迎 Issue 与 Pull Request。提交前请确保上述测试通过，新增清理规则需同时说明风险等级与可重建方式，并保持「默认可恢复、宁可漏扫不可误删」的原则。涉及删除路径的改动必须附带沙盒回归测试。
+
+## 免责声明
+
+本软件按「现状」提供，不附带任何担保（见 [LICENSE](LICENSE)）。尽管默认可恢复且设有多重保护，清理操作仍有风险，重要数据请先备份并在执行前逐项核对预览路径。
+
+## 许可证
+
+[MIT](LICENSE)
