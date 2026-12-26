@@ -2,6 +2,7 @@ import {
   AppWindow,
   Command,
   Download,
+  FolderTree,
   HardDrive,
   Layers,
   Moon,
@@ -10,16 +11,27 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Wrench,
 } from "lucide-react";
 
-export type View = "dashboard" | "junk" | "deep" | "apps" | "orphans" | "software";
+export type View =
+  | "dashboard"
+  | "junk"
+  | "deep"
+  | "space"
+  | "apps"
+  | "orphans"
+  | "maintenance"
+  | "software";
 
 export const NAV_LINKS = [
   { id: "dashboard", name: "系统概览", icon: HardDrive },
   { id: "junk", name: "垃圾清理", icon: Trash2 },
   { id: "deep", name: "深度清理", icon: Layers },
+  { id: "space", name: "空间透镜", icon: FolderTree },
   { id: "apps", name: "应用卸载", icon: AppWindow },
   { id: "orphans", name: "残留猎手", icon: ScanSearch },
+  { id: "maintenance", name: "系统维护", icon: Wrench },
   { id: "software", name: "软件管家", icon: Download },
 ] as const;
 

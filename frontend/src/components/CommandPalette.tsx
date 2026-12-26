@@ -27,10 +27,22 @@ export default function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const keywordMap: Partial<Record<View, string>> = {
+    dashboard: "overview smart care 智能体检 概览",
+    junk: "cache logs 缓存 日志",
+    deep: "agent codex venv node_modules 深度",
+    space: "space lens tree large duplicate 目录透视 大文件 重复文件",
+    apps: "uninstall app 卸载",
+    orphans: "leftover orphan 残留",
+    maintenance: "launchagents dns quicklook docker apfs 启动代理 维护 工具箱",
+    software: "brew cask formulae cli 命令行 软件",
+  };
+
   const actions = [
     ...NAV_LINKS.map((item) => ({
       id: `nav-${item.id}`,
       label: `前往 ${item.name}`,
+      keywords: keywordMap[item.id] || "",
       hint: "导航",
       icon: item.icon,
       run: () => {
@@ -41,6 +53,7 @@ export default function CommandPalette({
     {
       id: "rescan",
       label: "刷新全局扫描数据",
+      keywords: "refresh reload rescan 刷新 重扫",
       hint: "操作",
       icon: RefreshCw,
       run: () => {
@@ -50,7 +63,11 @@ export default function CommandPalette({
     },
     {
       id: "theme",
-      label: theme === "dark" ? "切换为浅色主题 (Cupertino)" : "切换为深色主题 (Obsidian)",
+      label:
+        theme === "dark"
+          ? "切换为浅色主题 (Cupertino)"
+          : "切换为深色主题 (Obsidian)",
+      keywords: "theme dark light 主题 浅色 深色",
       hint: "外观",
       icon: theme === "dark" ? Sun : Moon,
       run: () => {
@@ -60,8 +77,9 @@ export default function CommandPalette({
     },
   ];
 
+  const needle = query.trim().toLowerCase();
   const filtered = actions.filter((action) =>
-    action.label.toLowerCase().includes(query.trim().toLowerCase()),
+    `${action.label} ${action.keywords}`.toLowerCase().includes(needle),
   );
 
   return (
@@ -77,9 +95,15 @@ export default function CommandPalette({
           <Search size={17} />
           <input
             autoFocus
-            placeholder="输入命令或模块名称，如：深度清理、应用卸载、主题…"
+            placeholder="输入命令或模块名称，如：空间透镜、系统维护、深度清理、主题…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && filtered.length > 0) {
+                event.preventDefault();
+                filtered[0].run();
+              }
+            }}
           />
           <kbd>ESC</kbd>
         </label>

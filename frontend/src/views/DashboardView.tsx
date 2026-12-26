@@ -1,14 +1,17 @@
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Clock,
+  FolderTree,
   HardDrive,
   Layers,
   MemoryStick,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Trash2,
 } from "lucide-react";
-import { api, SystemInsights, SystemStatus } from "../api/client";
+import { api, SmartCare, SystemInsights, SystemStatus } from "../api/client";
 import {
   bytes,
   Loading,
@@ -17,13 +20,21 @@ import {
   shortPath,
   ViewHeader,
 } from "../components/shared";
-import { View } from "../components/Sidebar";
+import { NAV_LINKS, View } from "../components/Sidebar";
+
+const VALID_VIEWS = new Set<string>(NAV_LINKS.map((item) => item.id));
 
 const adviceLabel: Record<string, { text: string; tone: string }> = {
   safe: { text: "可安全清理", tone: "safe" },
   caution: { text: "中间/应用数据", tone: "caution" },
   keep: { text: "核心保留", tone: "info" },
 };
+
+function scoreTone(score: number): { label: string; tone: "safe" | "caution" | "danger" } {
+  if (score >= 85) return { label: "状态良好", tone: "safe" };
+  if (score >= 60) return { label: "建议整理", tone: "caution" };
+  return { label: "空间紧张", tone: "danger" };
+}
 
 function formatUptime(seconds: number): string {
   if (!seconds) return "沙盒环境";
@@ -38,16 +49,37 @@ export default function DashboardView({
   insights,
   loading,
   error,
+  revision = 0,
   onRefresh,
   onNavigate,
+  onCleanup,
 }: {
   status: SystemStatus | null;
   insights: SystemInsights | null;
   loading: boolean;
   error: string;
+  revision?: number;
   onRefresh: () => void;
   onNavigate: (view: View) => void;
+  onCleanup: (paths: string[]) => void;
 }) {
+  const [smartCare, setSmartCare] = useState<SmartCare | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .smartCare()
+      .then((value) => {
+        if (active) setSmartCare(value);
+      })
+      .catch(() => {
+        if (active) setSmartCare(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [revision]);
+
   const percent = status
     ? Math.round((status.disk_used_bytes / status.disk_total_bytes) * 100)
     : 0;
@@ -60,6 +92,13 @@ export default function DashboardView({
     insights?.segments.reduce((sum, item) => sum + item.bytes, 0) ||
     status?.disk_total_bytes ||
     1;
+  const healthScore = smartCare
+    ? Math.max(0, Math.min(100, Math.round(smartCare.health_score)))
+    : 0;
+  const scoreRingCircumference = 2 * Math.PI * 34;
+  const scoreRingOffset =
+    scoreRingCircumference * (1 - healthScore / 100);
+  const scoreMeta = scoreTone(healthScore);
 
   return (
     <>
@@ -76,6 +115,122 @@ export default function DashboardView({
       ) : (
         status && (
           <>
+            {smartCare && (
+              <section
+                className="smart-care-panel panel"
+                aria-label="智能体检 Smart Care"
+              >
+                <div className="smart-care-top">
+                  <div className="smart-care-score">
+                    <div
+                      className={`score-ring-wrap tone-${scoreMeta.tone}`}
+                      aria-hidden="true"
+                    >
+                      <svg className="disk-svg" viewBox="0 0 84 84">
+                        <circle className="score-track" cx="42" cy="42" r="34" />
+                        <circle
+                          className="score-arc"
+                          cx="42"
+                          cy="42"
+                          r="34"
+                          strokeDasharray={scoreRingCircumference}
+                          strokeDashoffset={scoreRingOffset}
+                        />
+                      </svg>
+                      <div className="score-ring-center">
+                        <strong>{healthScore}</strong>
+                        <span>分</span>
+                      </div>
+                    </div>
+                    <div className="smart-care-copy">
+                      <div className="smart-care-heading">
+                        <span className="smart-care-eyebrow">
+                          <Sparkles size={14} />
+                          智能体检 Smart Care
+                        </span>
+                        <span
+                          className={`pill ${scoreMeta.tone === "danger" ? "caution" : scoreMeta.tone}`}
+                        >
+                          {scoreMeta.label}
+                        </span>
+                      </div>
+                      <p className="smart-care-summary">{smartCare.summary}</p>
+                      <div className="smart-care-meta">
+                        <span>
+                          可安全释放{" "}
+                          <strong>
+                            {bytes(smartCare.safe_reclaimable_bytes)}
+                          </strong>
+                        </span>
+                        <span>
+                          扫描总可处理{" "}
+                          <code>
+                            {bytes(smartCare.total_reclaimable_bytes)}
+                          </code>
+                        </span>
+                        {smartCare.running_blocked_bytes > 0 && (
+                          <span>
+                            运行中跳过{" "}
+                            <code>
+                              {bytes(smartCare.running_blocked_bytes)}
+                            </code>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="smart-care-cta">
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={!smartCare.safe_paths.length}
+                      onClick={() => onCleanup(smartCare.safe_paths)}
+                    >
+                      一键预览安全清理
+                    </button>
+                    <span className="muted small">
+                      {smartCare.safe_paths.length
+                        ? `已汇总 ${smartCare.safe_paths.length} 项安全可重建路径`
+                        : "当前无待清理的安全缓存"}
+                    </span>
+                  </div>
+                </div>
+                {smartCare.modules.length > 0 && (
+                  <div className="smart-care-modules">
+                    {smartCare.modules.map((mod) => {
+                      const canJump = VALID_VIEWS.has(mod.target_view);
+                      return (
+                        <button
+                          type="button"
+                          key={mod.id}
+                          className="smart-module-cell"
+                          disabled={!canJump}
+                          onClick={() => {
+                            if (canJump) onNavigate(mod.target_view as View);
+                          }}
+                        >
+                          <div className="smart-module-head">
+                            <strong>{mod.title}</strong>
+                            <span className="pill neutral">
+                              {mod.item_count} 项
+                            </span>
+                          </div>
+                          <span className="smart-module-bytes">
+                            {bytes(mod.bytes)}
+                          </span>
+                          <small className="smart-module-sub">
+                            {mod.safe_bytes > 0
+                              ? `安全可清 ${bytes(mod.safe_bytes)}`
+                              : mod.subtitle}
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
             <section className="kpi-ribbon panel" aria-label="核心存储指标">
               <div className="kpi-cell focal">
                 <span className="kpi-label">可用空间</span>
@@ -206,6 +361,13 @@ export default function DashboardView({
                   >
                     <Layers size={16} />
                     深度清理（Agent / 构建产物）
+                  </button>
+                  <button
+                    className="button secondary"
+                    onClick={() => onNavigate("space")}
+                  >
+                    <FolderTree size={16} />
+                    打开空间透镜
                   </button>
                 </div>
               </div>

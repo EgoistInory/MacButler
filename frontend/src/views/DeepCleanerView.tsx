@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bot,
   CheckSquare,
@@ -8,6 +8,7 @@ import {
   FolderCode,
   Globe,
   HardDrive,
+  Power,
   Search,
   ShieldCheck,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { api, DeepCategory, DeepItem } from "../api/client";
 import {
   bytes,
   Empty,
+  errorMessage,
   formatAge,
   Loading,
   Notice,
@@ -36,18 +38,28 @@ function isSelectable(item: DeepItem) {
   return !item.is_running_skipped && !item.is_protected_latest;
 }
 
+function hasDistinctPhysical(logical: number, physical?: number): boolean {
+  if (typeof physical !== "number" || physical <= 0) return false;
+  const diff = Math.abs(physical - logical);
+  return diff >= 1024 && diff / Math.max(logical, 1) >= 0.05;
+}
+
 function DeepCategorySection({
   category,
   selected,
   query,
   riskFilter,
+  quittingBundle,
   onToggle,
+  onQuitApp,
 }: {
   category: DeepCategory;
   selected: Set<string>;
   query: string;
   riskFilter: "all" | "safe" | "caution";
+  quittingBundle: string | null;
   onToggle: (paths: string[], checked: boolean) => void;
+  onQuitApp: (bundleId: string, appName?: string) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
   const needle = query.trim().toLowerCase();
@@ -111,11 +123,16 @@ function DeepCategorySection({
             visibleItems.map((item) => {
               const disabled = !isSelectable(item);
               const age = formatAge(item.modified_ts);
-              return (
-                <label
-                  className={`file-row ${disabled ? "skipped" : ""}`}
-                  key={item.path}
-                >
+              const showPhysical = hasDistinctPhysical(
+                item.size_bytes,
+                item.physical_bytes,
+              );
+              const canQuit =
+                item.is_running_skipped && Boolean(item.quit_bundle_id);
+              const isQuitting =
+                canQuit && quittingBundle === item.quit_bundle_id;
+              const content = (
+                <>
                   <input
                     type="checkbox"
                     aria-label={`选择 ${item.name}`}
@@ -158,7 +175,42 @@ function DeepCategorySection({
                     <code title={item.path}>{shortPath(item.path)}</code>
                     <small className="file-reason">{item.reason}</small>
                   </span>
-                  <span className="row-size">{bytes(item.size_bytes)}</span>
+                  <span className="deep-row-right">
+                    {canQuit && item.quit_bundle_id && (
+                      <button
+                        type="button"
+                        className="button secondary small-button quit-app-btn"
+                        disabled={Boolean(quittingBundle)}
+                        onClick={() =>
+                          onQuitApp(item.quit_bundle_id!, item.quit_app_name)
+                        }
+                      >
+                        <Power size={13} />
+                        {isQuitting ? "正在退出…" : "退出应用并重扫"}
+                      </button>
+                    )}
+                    <span className="size-stack">
+                      <span className="row-size">{bytes(item.size_bytes)}</span>
+                      {showPhysical && (
+                        <small
+                          className="physical-sub"
+                          title={`逻辑大小 ${bytes(item.size_bytes)}，APFS 实际磁盘物理占用 ${bytes(item.physical_bytes!)}`}
+                        >
+                          物理占用 {bytes(item.physical_bytes!)}
+                        </small>
+                      )}
+                    </span>
+                  </span>
+                </>
+              );
+
+              return disabled ? (
+                <div className="file-row skipped" key={item.path}>
+                  {content}
+                </div>
+              ) : (
+                <label className="file-row" key={item.path}>
+                  {content}
                 </label>
               );
             })
@@ -180,10 +232,55 @@ export default function DeepCleanerView({
   const [selected, setSelected] = useState(new Set<string>());
   const [query, setQuery] = useState("");
   const [riskFilter, setRiskFilter] = useState<"all" | "safe" | "caution">("all");
+  const [quittingBundle, setQuittingBundle] = useState<string | null>(null);
+  const [quitNotice, setQuitNotice] = useState<{
+    tone: "success" | "info" | "error";
+    text: string;
+  } | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setSelected(new Set());
   }, [data]);
+
+  async function handleQuitApp(bundleId: string, appName?: string) {
+    if (quittingBundle) return;
+    setQuittingBundle(bundleId);
+    setQuitNotice(null);
+    try {
+      const res = await api.quitApp(bundleId);
+      if (!mountedRef.current) return;
+      if (res.ok) {
+        setQuitNotice({
+          tone: "success",
+          text:
+            res.message ||
+            `已向 ${appName || bundleId} 发送优雅退出请求，正在重新扫描…`,
+        });
+        window.setTimeout(() => {
+          if (mountedRef.current) reload();
+        }, 550);
+      } else {
+        setQuitNotice({
+          tone: "info",
+          text: res.message || `未能自动退出 ${appName || bundleId}，请手动退出后重试。`,
+        });
+      }
+    } catch (e) {
+      if (mountedRef.current) {
+        setQuitNotice({ tone: "error", text: errorMessage(e) });
+      }
+    } finally {
+      if (mountedRef.current) setQuittingBundle(null);
+    }
+  }
 
   function toggle(paths: string[], checked: boolean) {
     setSelected((previous) => {
@@ -210,6 +307,14 @@ export default function DeepCleanerView({
   const selectedBytes = allItems
     .filter((item) => selected.has(item.path))
     .reduce((sum, item) => sum + item.size_bytes, 0);
+  const runningSkippedBytes = data?.running_skipped_bytes || 0;
+  const runningAppNames = Array.from(
+    new Set(
+      allItems
+        .filter((item) => item.is_running_skipped && item.quit_app_name)
+        .map((item) => item.quit_app_name!),
+    ),
+  );
 
   return (
     <>
@@ -233,6 +338,26 @@ export default function DeepCleanerView({
               selectedBytes={selectedBytes}
               onPreview={() => onCleanup([...selected])}
             />
+
+            {runningSkippedBytes > 0 && (
+              <div className="running-callout" role="status">
+                <Power size={16} />
+                <div className="running-callout-body">
+                  <strong>
+                    运行中应用占用 {bytes(runningSkippedBytes)} 缓存已自动保护跳过
+                  </strong>
+                  <span>
+                    {runningAppNames.length
+                      ? `涉及应用：${runningAppNames.join(" / ")}。可点击下方对应行的「退出应用并重扫」优雅退出后清理。`
+                      : "可在对应行退出应用或手动关闭相关应用后点击重新扫描。"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {quitNotice && (
+              <Notice tone={quitNotice.tone}>{quitNotice.text}</Notice>
+            )}
 
             <div className="list-toolbar">
               <label className="search-input">
@@ -300,7 +425,9 @@ export default function DeepCleanerView({
                     selected={selected}
                     query={query}
                     riskFilter={riskFilter}
+                    quittingBundle={quittingBundle}
                     onToggle={toggle}
+                    onQuitApp={handleQuitApp}
                   />
                 ))}
               </div>

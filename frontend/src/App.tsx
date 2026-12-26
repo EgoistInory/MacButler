@@ -9,8 +9,10 @@ import AppUninstallerView from "./views/AppUninstallerView";
 import DashboardView from "./views/DashboardView";
 import DeepCleanerView from "./views/DeepCleanerView";
 import JunkCleanerView from "./views/JunkCleanerView";
+import MaintenanceView from "./views/MaintenanceView";
 import OrphanHunterView from "./views/OrphanHunterView";
 import SoftwareManagerView from "./views/SoftwareManagerView";
+import SpaceLensView from "./views/SpaceLensView";
 
 export default function App() {
   const [view, setView] = useState<View>("dashboard");
@@ -88,8 +90,10 @@ export default function App() {
               insights={insights.data}
               loading={status.loading}
               error={status.error}
+              revision={revision}
               onRefresh={changed}
               onNavigate={setView}
+              onCleanup={setPaths}
             />
           )}
           {view === "junk" && (
@@ -98,12 +102,16 @@ export default function App() {
           {view === "deep" && (
             <DeepCleanerView revision={revision} onCleanup={setPaths} />
           )}
+          {view === "space" && (
+            <SpaceLensView revision={revision} onCleanup={setPaths} />
+          )}
           {view === "apps" && (
             <AppUninstallerView revision={revision} onCleanup={setPaths} />
           )}
           {view === "orphans" && (
             <OrphanHunterView revision={revision} onCleanup={setPaths} />
           )}
+          {view === "maintenance" && <MaintenanceView revision={revision} />}
           {view === "software" && (
             <SoftwareManagerView revision={revision} onChanged={changed} />
           )}
